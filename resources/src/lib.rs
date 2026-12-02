@@ -12,17 +12,38 @@ pub mod slack;
 /// Type alias for boxed thread-safe errors used across the crate.
 pub type BotError = Box<dyn std::error::Error + Send + Sync>;
 
+use crate::slack::slash_commands::{
+    is_slash_command_request, parse_slash_command, SlashCommandPayload, SlashCommandResponse,
+};
+
 /// Main AWS Lambda HTTP handler backing the API Gateway endpoint.
 ///
 /// Handles:
 /// - Slack retry headers (`X-Slack-Retry-Num`) by returning `200 OK` immediately
 ///   to avoid duplicate event processing during cold starts.
+/// - Slack Slash Commands (`application/x-www-form-urlencoded`, e.g. `/buns`).
 /// - Slack `url_verification` challenges by echoing the `challenge` value.
 /// - Slack Events API callbacks (`team_join`, `message`, `reaction_added`).
 pub async fn handler(request: Request) -> Result<Response<Body>, Error> {
     if is_slack_retry(&request) {
         log::info!("Ignoring Slack retry request");
         return ok_json(json!({ "ok": true }));
+    }
+
+    if is_slash_command_request(&request) {
+        let (_parts, body) = request.into_parts();
+        let slash_cmd = match parse_slash_command(&body) {
+            Ok(cmd) => cmd,
+            Err(err) => {
+                log::warn!("Failed to parse Slack slash command payload: {}", err);
+                return json_response(
+                    StatusCode::BAD_REQUEST,
+                    json!({ "error": "Invalid slash command payload" }),
+                );
+            }
+        };
+        let response = handle_slash_command(&slash_cmd).await;
+        return ok_json(serde_json::to_value(response)?);
     }
 
     let (_parts, body) = request.into_parts();
@@ -49,6 +70,23 @@ pub async fn handler(request: Request) -> Result<Response<Body>, Error> {
     intercept_command(&payload).await;
 
     ok_json(json!({ "ok": true }))
+}
+
+/// Dispatches an incoming Slack Slash Command and returns a Slack response payload.
+pub async fn handle_slash_command(cmd: &SlashCommandPayload) -> SlashCommandResponse {
+    let command_name = cmd.command.trim().to_ascii_lowercase();
+    match command_name.as_str() {
+        "/buns" => match commands::buns::leaderboard().await {
+            Ok(message) => SlashCommandResponse::in_channel(message),
+            Err(err) => {
+                log::error!("Failed to build /buns leaderboard: {}", err);
+                SlashCommandResponse::ephemeral(
+                    "Sorry, I couldn't load the buns leaderboard right now. Please try again later.",
+                )
+            }
+        },
+        _ => SlashCommandResponse::ephemeral(format!("Unknown slash command: `{}`", cmd.command)),
+    }
 }
 
 /// Returns `true` if Slack sent an `X-Slack-Retry-Num` header indicating a retry.
@@ -234,5 +272,32 @@ mod tests {
             .insert("x-slack-retry-num", "1".parse().unwrap());
         let resp = handler(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn handler_dispatches_unknown_slash_command_with_ephemeral_reply() {
+        let mut req = Request::new(Body::from(
+            "command=%2Funknown&user_id=U123&channel_id=C123",
+        ));
+        req.headers_mut().insert(
+            "content-type",
+            "application/x-www-form-urlencoded".parse().unwrap(),
+        );
+        let resp = handler(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let resp_json: Value = serde_json::from_slice(resp.body().as_ref()).unwrap();
+        assert_eq!(resp_json["response_type"], "ephemeral");
+        assert!(resp_json["text"].as_str().unwrap().contains("/unknown"));
+    }
+
+    #[tokio::test]
+    async fn handler_rejects_malformed_slash_command_payload() {
+        let mut req = Request::new(Body::from("user_id=U123"));
+        req.headers_mut().insert(
+            "content-type",
+            "application/x-www-form-urlencoded".parse().unwrap(),
+        );
+        let resp = handler(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     }
 }

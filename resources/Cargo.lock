@@ -778,6 +778,7 @@ dependencies = [
  "aws-sdk-dynamodb",
  "lambda_http",
  "log",
+ "rustls 0.23.47",
  "serde",
  "serde_json",
  "simple_logger",

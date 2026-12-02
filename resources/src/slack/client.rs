@@ -19,6 +19,9 @@ pub fn slack_client() -> Result<&'static SlackClient<SlackClientHyperHttpsConnec
     if let Some(client) = SLACK_CLIENT.get() {
         return Ok(client);
     }
+    // Both aws-sdk-dynamodb (aws-lc-rs) and slack-morphism (ring) enable rustls crypto features,
+    // so rustls 0.23 requires installing a default CryptoProvider explicitly.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let connector = SlackClientHyperConnector::new()?;
     let client = SlackClient::new(connector);
     Ok(SLACK_CLIENT.get_or_init(|| client))
@@ -47,4 +50,16 @@ fn build_token_from_env(env_var: &str) -> Result<SlackApiToken, BotError> {
     let slack_token_string = get_env_var(env_var)?;
     let token_value: SlackApiTokenValue = slack_token_string.into();
     Ok(SlackApiToken::new(token_value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slack_client_initializes_and_reuses_singleton() {
+        let first = slack_client().expect("initializes client") as *const _;
+        let second = slack_client().expect("reuses client") as *const _;
+        assert_eq!(first, second);
+    }
 }

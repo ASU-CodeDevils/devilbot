@@ -14,6 +14,7 @@ pub struct BotConfig {
     pub intros_channel_id: Option<String>,
     pub buns_table_name: Option<String>,
     pub devilbot_dev_channel_id: Option<String>,
+    pub discord_public_key: Option<String>,
 }
 
 impl BotConfig {
@@ -25,6 +26,7 @@ impl BotConfig {
             intros_channel_id: get_env_var("INTROS_CHANNEL_ID").ok(),
             buns_table_name: get_env_var("BUNS_TABLE_NAME").ok(),
             devilbot_dev_channel_id: get_env_var("DEVILBOT_DEV_CHANNEL_ID").ok(),
+            discord_public_key: get_env_var(crate::discord::interactions::DISCORD_PUBLIC_KEY).ok(),
         }
     }
 }
@@ -352,6 +354,7 @@ pub mod mocks {
             intros_channel_id: Some("C_INTROS".to_string()),
             buns_table_name: Some("buns-table".to_string()),
             devilbot_dev_channel_id: Some("C_DEVILBOT_DEV".to_string()),
+            discord_public_key: None,
         }
     }
 
@@ -362,6 +365,7 @@ pub mod mocks {
             intros_channel_id: Some("C_INTROS".to_string()),
             buns_table_name: Some("buns-table".to_string()),
             devilbot_dev_channel_id: Some("C_DEVILBOT_DEV".to_string()),
+            discord_public_key: None,
         }
     }
 }

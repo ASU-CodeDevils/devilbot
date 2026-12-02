@@ -212,6 +212,7 @@ Expected response: `{"challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tY
 
 ## References
 - [Slack Auth Permissions Matrix (Markdown)](./docs/slack-permissions.md) & [Spreadsheet CSV](./docs/slack-permissions.csv)
+- [Continuous Deployment Pipeline Guide](./docs/deployment-pipeline.md)
 - [Slack-Morphism Documentation](https://slack-rust.abdolence.dev/)
 - [Slack Events API](https://api.slack.com/apis/connections/events-api)
 - [Slack URL Verification Challenge](https://api.slack.com/events/url_verification)

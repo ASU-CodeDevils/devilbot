@@ -1,0 +1,69 @@
+name: Deploy Production
+
+permissions:
+  id-token: write
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: devilbot-prod-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build and Deploy Production Stack
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_PROD_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust (musl target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: resources
+
+      - name: Install musl-tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path resources/Cargo.toml
+
+      - name: Build Rust Lambda bootstrap binary
+        run: ./build-function.sh
+
+      - name: Run CDK tests
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: devilbot-github-deploy
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Deploy DevilBotRustCdkStack
+        env:
+          SLACK_API_BOT_TOKEN: ${{ secrets.SLACK_API_BOT_TOKEN }}
+          SLACK_API_USER_TOKEN: ${{ secrets.SLACK_API_USER_TOKEN }}
+        run: npx cdk deploy DevilBotRustCdkStack --require-approval never

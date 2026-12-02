@@ -210,6 +210,7 @@ Expected response: `{"challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tY
 4. Recommended quota: cap requests at 900,000/month to stay comfortably within the AWS Free Tier.
 
 ## References
+- [Slack Auth Permissions Matrix (Markdown)](./docs/slack-permissions.md) & [Spreadsheet CSV](./docs/slack-permissions.csv)
 - [Slack-Morphism Documentation](https://slack-rust.abdolence.dev/)
 - [Slack Events API](https://api.slack.com/apis/connections/events-api)
 - [Slack URL Verification Challenge](https://api.slack.com/events/url_verification)

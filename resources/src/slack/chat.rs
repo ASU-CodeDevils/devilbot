@@ -65,9 +65,8 @@ pub async fn post_ephemeral_message(channel: &str, user: &str, text: &str) -> Re
     let slack_user_id = SlackUserId(user.to_string());
 
     log::debug!(
-        "Posting ephemeral message to channel {:?} for user {:?}",
-        slack_channel_id,
-        slack_user_id
+        "Posting ephemeral message to channel {:?}",
+        slack_channel_id
     );
 
     let request =

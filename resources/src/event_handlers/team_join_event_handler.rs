@@ -16,7 +16,7 @@ pub async fn handle_team_join_event(body: &Value) {
     }
 
     if let Err(err) = commands::onboard_user::run(user_id, first_name).await {
-        log::error!("Error onboarding user {}: {}", user_id, err);
+        log::error!("Error onboarding new workspace member: {}", err);
     }
 }
 

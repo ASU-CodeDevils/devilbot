@@ -37,7 +37,10 @@ pub async fn handler(request: Request) -> Result<Response<Body>, Error> {
         }
     };
 
-    log::debug!("Received payload: {}", payload);
+    log::debug!(
+        "Received Slack payload of type: {:?}",
+        payload["type"].as_str()
+    );
 
     if let Some(challenge) = intercept_challenge_request(&payload) {
         return ok_json(json!({ "challenge": challenge }));

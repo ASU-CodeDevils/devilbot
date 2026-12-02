@@ -5,6 +5,7 @@
 
 pub mod bounty;
 pub mod buns;
+pub mod help;
 pub mod introduction_reply;
 pub mod onboard_user;
 pub mod ping;

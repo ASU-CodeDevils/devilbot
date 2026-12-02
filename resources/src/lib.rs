@@ -94,6 +94,10 @@ pub async fn handle_slash_command(cmd: &SlashCommandPayload) -> SlashCommandResp
                 )
             }
         },
+        "/help" => {
+            let topic = (!cmd.text.trim().is_empty()).then_some(cmd.text.as_str());
+            SlashCommandResponse::ephemeral(commands::help::build_help_message(topic))
+        }
         _ => SlashCommandResponse::ephemeral(format!("Unknown slash command: `{}`", cmd.command)),
     }
 }
@@ -308,5 +312,23 @@ mod tests {
         );
         let resp = handler(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn handler_serves_help_slash_command_as_ephemeral_response() {
+        let mut req = Request::new(Body::from(
+            "command=%2Fhelp&text=commands&user_id=U123&channel_id=C123",
+        ));
+        req.headers_mut().insert(
+            "content-type",
+            "application/x-www-form-urlencoded".parse().unwrap(),
+        );
+        let resp = handler(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let resp_json: Value = serde_json::from_slice(resp.body().as_ref()).unwrap();
+        assert_eq!(resp_json["response_type"], "ephemeral");
+        let text = resp_json["text"].as_str().unwrap();
+        assert!(text.contains("/buns"));
+        assert!(text.contains("/bounty"));
     }
 }

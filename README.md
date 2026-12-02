@@ -122,6 +122,7 @@ Configured on the Lambda function in [`lib/devil-bot-rust-cdk-stack.ts`](./lib/d
 | `IS_DEVELOPMENT` | `'true'` for dev stacks (limits bot activity to `TEST_CHANNEL_ID`); `'false'` for production. |
 | `TEST_CHANNEL_ID` | Slack channel ID for safe development testing (`C0351GJ62Q0` / `#devil-bot-test`). |
 | `INTROS_CHANNEL_ID` | Slack channel ID for `#intros` (`CMGU8033K`). |
+| `DEVILBOT_DEV_CHANNEL_ID` | Slack channel ID for the DevilBot Dev channel where joining members receive onboarding guidance. |
 
 ## Testing Against a Personal Slack Bot
 1. After deploying with `npx cdk deploy DevilBotRustCdkStackDev`, copy the API Gateway **Invoke URL** from the CDK deploy output (or from **API Gateway** -> **RustSlackEndpoint** -> **Stages** -> **prod** in `us-east-1`).

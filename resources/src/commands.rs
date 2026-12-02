@@ -4,6 +4,7 @@
 // Read more here: https://doc.rust-lang.org/rust-by-example/mod.html
 
 pub mod buns;
+pub mod devilbot_dev_welcome;
 pub mod introduction_reply;
 pub mod onboard_user;
 pub mod ping;

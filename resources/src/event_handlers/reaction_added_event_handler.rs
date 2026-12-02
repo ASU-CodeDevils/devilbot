@@ -1,6 +1,7 @@
 use serde_json::Value;
 
-use crate::{get_env_var, is_development, should_process_channel, slack};
+use crate::services::{BotConfig, LiveSlackApi, SlackApi};
+use crate::should_process_channel;
 
 /// Emojis that DevilBot mirrors whenever someone reacts with them.
 /// Please keep this list alphabetized.
@@ -43,6 +44,16 @@ pub const EMOJIS_TO_COPY: &[&str] = &[
 
 /// Handles incoming Slack `reaction_added` events by echoing curated emojis.
 pub async fn handle_reaction_added_event(body: &Value) {
+    let config = BotConfig::from_env();
+    handle_reaction_added_event_with(body, &config, &LiveSlackApi).await;
+}
+
+/// Testable implementation of [`handle_reaction_added_event`] accepting injected config and [`SlackApi`].
+pub async fn handle_reaction_added_event_with(
+    body: &Value,
+    config: &BotConfig,
+    slack: &dyn SlackApi,
+) {
     let Some((reaction, channel, timestamp)) = extract_reaction_fields(body) else {
         log::warn!("reaction_added event missing reaction, channel, or ts field");
         return;
@@ -55,14 +66,13 @@ pub async fn handle_reaction_added_event(body: &Value) {
         timestamp
     );
 
-    let test_channel_id = get_env_var("TEST_CHANNEL_ID").unwrap_or_default();
-    if !should_process_channel(channel, is_development(), &test_channel_id) {
+    if !should_process_channel(channel, config.is_development, &config.test_channel_id) {
         log::debug!("Skipping reaction outside test channel in development mode");
         return;
     }
 
     if should_copy_reaction(reaction) {
-        if let Err(err) = slack::reactions::add(channel, timestamp, reaction).await {
+        if let Err(err) = slack.add_reaction(channel, timestamp, reaction).await {
             log::error!("Error adding reaction '{}': {}", reaction, err);
         }
     }
@@ -84,6 +94,7 @@ pub fn should_copy_reaction(reaction: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::mocks::{dev_config, prod_config, MockSlackApi};
     use serde_json::json;
 
     #[test]
@@ -113,5 +124,57 @@ mod tests {
         assert!(should_copy_reaction("buns"));
         assert!(should_copy_reaction("rust_logo"));
         assert!(!should_copy_reaction("thumbsdown"));
+    }
+
+    #[tokio::test]
+    async fn mirrors_curated_reaction_and_skips_unlisted_or_outside_dev_channel() {
+        let slack = MockSlackApi::default();
+        let dev = dev_config();
+        let prod = prod_config();
+
+        // Missing fields -> ignored
+        handle_reaction_added_event_with(&json!({ "event": {} }), &prod, &slack).await;
+        // Outside test channel in dev mode -> ignored
+        handle_reaction_added_event_with(
+            &json!({ "event": { "reaction": "buns", "item": { "channel": "C_PROD", "ts": "1.0" } } }),
+            &dev,
+            &slack,
+        )
+        .await;
+        // Non-curated reaction -> ignored
+        handle_reaction_added_event_with(
+            &json!({ "event": { "reaction": "wave", "item": { "channel": "C_PROD", "ts": "1.0" } } }),
+            &prod,
+            &slack,
+        )
+        .await;
+        assert!(slack.reactions_added.lock().unwrap().is_empty());
+
+        // Curated reaction in prod -> mirrored
+        handle_reaction_added_event_with(
+            &json!({ "event": { "reaction": "buns", "item": { "channel": "C_PROD", "ts": "1.0" } } }),
+            &prod,
+            &slack,
+        )
+        .await;
+        assert_eq!(
+            slack.reactions_added.lock().unwrap().as_slice(),
+            &[("C_PROD".into(), "1.0".into(), "buns".into())]
+        );
+    }
+
+    #[tokio::test]
+    async fn handles_add_reaction_error_without_panicking() {
+        let slack = MockSlackApi {
+            fail_add_reaction: true,
+            ..Default::default()
+        };
+        let prod = prod_config();
+        handle_reaction_added_event_with(
+            &json!({ "event": { "reaction": "buns", "item": { "channel": "C_PROD", "ts": "1.0" } } }),
+            &prod,
+            &slack,
+        )
+        .await;
     }
 }

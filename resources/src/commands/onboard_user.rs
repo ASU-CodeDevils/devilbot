@@ -4,34 +4,46 @@ use slack_morphism::blocks::{
 };
 use slack_morphism::SlackMessageContent;
 
-use crate::{slack, BotError};
+use crate::services::{LiveSlackApi, SlackApi};
+use crate::BotError;
 
 /// Sends onboarding direct messages to a newly joined Slack member:
 /// 1. A rich Block Kit welcome message from DevilBot (using the bot token).
 /// 2. A personal welcome message from the CodeDevils president (using the user token).
 pub async fn run(username: &str, first_name: &str) -> Result<(), BotError> {
+    run_with(username, first_name, &LiveSlackApi).await
+}
+
+/// Testable implementation of [`run`] accepting an injected [`SlackApi`].
+pub async fn run_with(
+    username: &str,
+    first_name: &str,
+    slack: &dyn SlackApi,
+) -> Result<(), BotError> {
     let users = vec![username];
 
     // Open a direct message channel between DevilBot and the new user
-    let bot_conversation = slack::conversations::open(users.clone(), true).await?;
-    let bot_channel_id = bot_conversation.channel.id.to_string();
+    let bot_channel_id = slack.open_conversation(users.clone(), true).await?;
     log::info!("Bot Channel Id: {}", bot_channel_id);
 
     let bot_content =
         SlackMessageContent::new().with_blocks(build_bot_slack_block_message(first_name));
-    if let Err(err) =
-        slack::chat::post_message_with_content(&bot_content, &bot_channel_id, true).await
+    if let Err(err) = slack
+        .post_message_with_content(&bot_content, &bot_channel_id, true)
+        .await
     {
         log::error!("Bot onboarding chat post error: {}", err);
     }
 
     // Open a direct message channel between the user token owner and the new user
-    let user_conversation = slack::conversations::open(users, false).await?;
-    let user_channel_id = user_conversation.channel.id.to_string();
+    let user_channel_id = slack.open_conversation(users, false).await?;
     log::info!("User Channel Id: {}", user_channel_id);
 
     let personal_message = build_personal_welcome_message(first_name);
-    if let Err(err) = slack::chat::post_message(&personal_message, &user_channel_id, false).await {
+    if let Err(err) = slack
+        .post_message(&personal_message, &user_channel_id, false)
+        .await
+    {
         log::error!("User onboarding chat post error: {}", err);
     }
 
@@ -98,6 +110,7 @@ fn markdown_section(text: &str) -> SlackBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::mocks::MockSlackApi;
 
     #[test]
     fn builds_expected_onboarding_blocks() {
@@ -114,5 +127,49 @@ mod tests {
         let msg = build_personal_welcome_message("Sparky");
         assert!(msg.starts_with("Hey Sparky welcome to CodeDevils!"));
         assert!(msg.ends_with(":partywizard:"));
+    }
+
+    #[tokio::test]
+    async fn run_with_opens_both_dms_and_posts_messages() {
+        let slack = MockSlackApi::default();
+        run_with("U12345", "Sparky", &slack).await.unwrap();
+
+        let opened = slack.opened_conversations.lock().unwrap();
+        assert_eq!(
+            opened.as_slice(),
+            &[
+                (vec!["U12345".into()], true),
+                (vec!["U12345".into()], false),
+            ]
+        );
+
+        let contents = slack.posted_contents.lock().unwrap();
+        assert_eq!(contents.len(), 1);
+        assert_eq!(contents[0].1, "D_BOT_DM");
+        assert!(contents[0].2);
+
+        let messages = slack.posted_messages.lock().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].1, "D_USER_DM");
+        assert!(!messages[0].2);
+    }
+
+    #[tokio::test]
+    async fn run_with_propagates_open_conversation_error() {
+        let slack = MockSlackApi {
+            fail_open_conversation: true,
+            ..Default::default()
+        };
+        assert!(run_with("U12345", "Sparky", &slack).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn run_with_tolerates_chat_post_errors() {
+        let slack = MockSlackApi {
+            fail_post_content: true,
+            fail_post_message: true,
+            ..Default::default()
+        };
+        run_with("U12345", "Sparky", &slack).await.unwrap();
     }
 }

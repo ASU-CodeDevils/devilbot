@@ -17,6 +17,19 @@ pub async fn client() -> &'static Client {
         .await
 }
 
+/// DynamoDB update expression used by [`increment_item`] to atomically add 1.
+pub const INCREMENT_UPDATE_EXPRESSION: &str = "ADD #item :value";
+
+/// Builds the DynamoDB key attribute value for a string partition key.
+pub fn string_attr(value: &str) -> AttributeValue {
+    AttributeValue::S(value.to_string())
+}
+
+/// Builds a DynamoDB numeric attribute value for an integer delta.
+pub fn number_attr(value: u64) -> AttributeValue {
+    AttributeValue::N(value.to_string())
+}
+
 /// Atomically increments a numeric `item_name` attribute for `user_id` in the
 /// specified AWS DynamoDB table.
 ///
@@ -34,12 +47,24 @@ pub async fn increment_item(
     client
         .update_item()
         .table_name(table_name)
-        .key(key, AttributeValue::S(user_id.to_string()))
-        .update_expression("ADD #item :value")
+        .key(key, string_attr(user_id))
+        .update_expression(INCREMENT_UPDATE_EXPRESSION)
         .expression_attribute_names("#item", item_name)
-        .expression_attribute_values(":value", AttributeValue::N("1".to_string()))
+        .expression_attribute_values(":value", number_attr(1))
         .send()
         .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_string_and_number_attribute_values() {
+        assert_eq!(string_attr("U12345"), AttributeValue::S("U12345".into()));
+        assert_eq!(number_attr(1), AttributeValue::N("1".into()));
+        assert_eq!(INCREMENT_UPDATE_EXPRESSION, "ADD #item :value");
+    }
 }

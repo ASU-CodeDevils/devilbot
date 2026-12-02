@@ -1,6 +1,7 @@
 use serde_json::Value;
 
-use crate::{commands, get_env_var, is_development, should_process_channel};
+use crate::services::{BotConfig, LiveSlackApi, SlackApi};
+use crate::{commands, should_process_channel};
 
 /// Environment variable storing the Slack channel ID for the DevilBot Dev channel.
 pub const DEVILBOT_DEV_CHANNEL_ID_ENV: &str = "DEVILBOT_DEV_CHANNEL_ID";
@@ -10,31 +11,36 @@ pub const DEVILBOT_DEV_CHANNEL_ID_ENV: &str = "DEVILBOT_DEV_CHANNEL_ID";
 /// When a member joins the configured DevilBot Dev channel, posts an onboarding
 /// welcome message in the channel and mentions the user who joined.
 pub async fn handle_member_joined_channel_event(body: &Value) {
+    let config = BotConfig::from_env();
+    handle_member_joined_channel_event_with(body, &config, &LiveSlackApi).await;
+}
+
+/// Testable implementation of [`handle_member_joined_channel_event`] accepting injected dependencies.
+pub async fn handle_member_joined_channel_event_with(
+    body: &Value,
+    config: &BotConfig,
+    slack: &dyn SlackApi,
+) {
     let Some((user_id, channel)) = extract_member_joined_fields(body) else {
         log::warn!("member_joined_channel event missing user or channel field");
         return;
     };
 
-    let test_channel_id = get_env_var("TEST_CHANNEL_ID").unwrap_or_default();
-    if !should_process_channel(channel, is_development(), &test_channel_id) {
+    if !should_process_channel(channel, config.is_development, &config.test_channel_id) {
         log::debug!("Skipping member_joined_channel outside test channel in development mode");
         return;
     }
 
-    let dev_channel_id = match get_env_var(DEVILBOT_DEV_CHANNEL_ID_ENV) {
-        Ok(id) => id,
-        Err(err) => {
-            log::warn!(
-                "{} is not configured; ignoring member_joined_channel: {}",
-                DEVILBOT_DEV_CHANNEL_ID_ENV,
-                err
-            );
-            return;
-        }
+    let Some(dev_channel_id) = config.devilbot_dev_channel_id.as_deref() else {
+        log::warn!(
+            "{} is not configured; ignoring member_joined_channel",
+            DEVILBOT_DEV_CHANNEL_ID_ENV
+        );
+        return;
     };
 
-    if should_send_dev_welcome(channel, &dev_channel_id) {
-        if let Err(err) = commands::devilbot_dev_welcome::send(channel, user_id).await {
+    if should_send_dev_welcome(channel, dev_channel_id) {
+        if let Err(err) = commands::devilbot_dev_welcome::send_with(channel, user_id, slack).await {
             log::error!(
                 "Error sending DevilBot Dev welcome message in channel {}: {}",
                 channel,
@@ -61,6 +67,7 @@ pub fn should_send_dev_welcome(channel: &str, dev_channel_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::mocks::{dev_config, prod_config, MockSlackApi};
     use serde_json::json;
 
     #[test]
@@ -96,5 +103,75 @@ mod tests {
         assert!(should_send_dev_welcome("CDEV12345", "CDEV12345"));
         assert!(!should_send_dev_welcome("COTHER999", "CDEV12345"));
         assert!(!should_send_dev_welcome("CDEV12345", ""));
+    }
+
+    #[tokio::test]
+    async fn posts_welcome_when_joining_configured_dev_channel() {
+        let slack = MockSlackApi::default();
+        let body = json!({
+            "event": {
+                "type": "member_joined_channel",
+                "user": "U12345",
+                "channel": "C_DEVILBOT_DEV"
+            }
+        });
+        handle_member_joined_channel_event_with(&body, &prod_config(), &slack).await;
+        let posted = slack.posted_messages.lock().unwrap();
+        assert_eq!(posted.len(), 1);
+        assert_eq!(posted[0].1, "C_DEVILBOT_DEV");
+        assert!(posted[0].0.contains("<@U12345>"));
+    }
+
+    #[tokio::test]
+    async fn skips_when_missing_fields_dev_restricted_unconfigured_or_other_channel() {
+        let slack = MockSlackApi::default();
+        let event = json!({
+            "event": {
+                "type": "member_joined_channel",
+                "user": "U12345",
+                "channel": "C_DEVILBOT_DEV"
+            }
+        });
+
+        // Missing fields
+        handle_member_joined_channel_event_with(&json!({ "event": {} }), &prod_config(), &slack)
+            .await;
+
+        // Dev mode blocks non-test channels
+        handle_member_joined_channel_event_with(&event, &dev_config(), &slack).await;
+
+        // Unconfigured DEVILBOT_DEV_CHANNEL_ID
+        let mut unconfigured = prod_config();
+        unconfigured.devilbot_dev_channel_id = None;
+        handle_member_joined_channel_event_with(&event, &unconfigured, &slack).await;
+
+        // Unrelated channel
+        let other_channel = json!({
+            "event": {
+                "type": "member_joined_channel",
+                "user": "U12345",
+                "channel": "C_GENERAL"
+            }
+        });
+        handle_member_joined_channel_event_with(&other_channel, &prod_config(), &slack).await;
+
+        assert!(slack.posted_messages.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn handles_slack_error_gracefully() {
+        let slack = MockSlackApi {
+            fail_post_message: true,
+            ..MockSlackApi::default()
+        };
+        let event = json!({
+            "event": {
+                "type": "member_joined_channel",
+                "user": "U12345",
+                "channel": "C_DEVILBOT_DEV"
+            }
+        });
+        handle_member_joined_channel_event_with(&event, &prod_config(), &slack).await;
+        assert!(slack.posted_messages.lock().unwrap().is_empty());
     }
 }

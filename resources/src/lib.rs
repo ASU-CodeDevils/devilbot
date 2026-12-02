@@ -7,7 +7,10 @@ use serde_json::{json, Value};
 pub mod aws;
 pub mod commands;
 pub mod event_handlers;
+pub mod services;
 pub mod slack;
+
+use crate::services::{BotConfig, DynamoStore, LiveDynamoStore, LiveSlackApi, SlackApi};
 
 /// Type alias for boxed thread-safe errors used across the crate.
 pub type BotError = Box<dyn std::error::Error + Send + Sync>;
@@ -20,6 +23,17 @@ pub type BotError = Box<dyn std::error::Error + Send + Sync>;
 /// - Slack `url_verification` challenges by echoing the `challenge` value.
 /// - Slack Events API callbacks (`team_join`, `message`, `reaction_added`).
 pub async fn handler(request: Request) -> Result<Response<Body>, Error> {
+    let config = BotConfig::from_env();
+    handler_with(request, &config, &LiveSlackApi, &LiveDynamoStore).await
+}
+
+/// Testable implementation of [`handler`] accepting injected config and services.
+pub async fn handler_with(
+    request: Request,
+    config: &BotConfig,
+    slack: &dyn SlackApi,
+    dynamo: &dyn DynamoStore,
+) -> Result<Response<Body>, Error> {
     if is_slack_retry(&request) {
         log::info!("Ignoring Slack retry request");
         return ok_json(json!({ "ok": true }));
@@ -46,7 +60,7 @@ pub async fn handler(request: Request) -> Result<Response<Body>, Error> {
         return ok_json(json!({ "challenge": challenge }));
     }
 
-    intercept_command(&payload).await;
+    intercept_command_with(&payload, config, slack, dynamo).await;
 
     ok_json(json!({ "ok": true }))
 }
@@ -74,6 +88,17 @@ pub fn intercept_challenge_request(body: &Value) -> Option<String> {
 
 /// Dispatches an incoming Slack Events API payload to the appropriate handler.
 pub async fn intercept_command(body: &Value) {
+    let config = BotConfig::from_env();
+    intercept_command_with(body, &config, &LiveSlackApi, &LiveDynamoStore).await;
+}
+
+/// Testable implementation of [`intercept_command`] accepting injected config and services.
+pub async fn intercept_command_with(
+    body: &Value,
+    config: &BotConfig,
+    slack: &dyn SlackApi,
+    dynamo: &dyn DynamoStore,
+) {
     if is_bot_event(body) {
         log::debug!("Ignoring bot event");
         return;
@@ -85,16 +110,29 @@ pub async fn intercept_command(body: &Value) {
     };
 
     match event_type {
-        "team_join" => event_handlers::team_join_event_handler::handle_team_join_event(body).await,
-        "message" => event_handlers::message_event_handler::handle_message_event(body).await,
+        "team_join" => {
+            event_handlers::team_join_event_handler::handle_team_join_event_with(
+                body, config, slack,
+            )
+            .await
+        }
+        "message" => {
+            event_handlers::message_event_handler::handle_message_event_with(
+                body, config, slack, dynamo,
+            )
+            .await
+        }
         "member_joined_channel" => {
-            event_handlers::member_joined_channel_event_handler::handle_member_joined_channel_event(
-                body,
+            event_handlers::member_joined_channel_event_handler::handle_member_joined_channel_event_with(
+                body, config, slack,
             )
             .await
         }
         "reaction_added" => {
-            event_handlers::reaction_added_event_handler::handle_reaction_added_event(body).await
+            event_handlers::reaction_added_event_handler::handle_reaction_added_event_with(
+                body, config, slack,
+            )
+            .await
         }
         other => log::info!("Unhandled Slack event type: {}", other),
     }
@@ -159,6 +197,7 @@ pub fn json_response(status: StatusCode, value: Value) -> Result<Response<Body>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::mocks::{prod_config, MockDynamoStore, MockSlackApi};
     use serde_json::json;
 
     #[test]
@@ -199,8 +238,10 @@ mod tests {
         assert!(parse_bool_flag(Some("true"), false));
         assert!(parse_bool_flag(Some(" TRUE "), false));
         assert!(parse_bool_flag(Some("1"), false));
+        assert!(parse_bool_flag(Some("yes"), false));
         assert!(!parse_bool_flag(Some("false"), true));
         assert!(!parse_bool_flag(Some("0"), true));
+        assert!(!parse_bool_flag(Some("no"), true));
         assert!(parse_bool_flag(Some("garbage"), true));
         assert!(!parse_bool_flag(None, false));
     }
@@ -210,6 +251,17 @@ mod tests {
         assert!(should_process_channel("C_ANY", false, "C_TEST"));
         assert!(should_process_channel("C_TEST", true, "C_TEST"));
         assert!(!should_process_channel("C_PROD", true, "C_TEST"));
+    }
+
+    #[test]
+    fn get_env_var_reports_missing_variable() {
+        assert!(get_env_var("DEVILBOT_DEFINITELY_UNSET_TEST_VAR").is_err());
+    }
+
+    #[test]
+    fn bot_config_from_env_defaults_safely() {
+        let cfg = BotConfig::from_env();
+        assert!(cfg.is_development);
     }
 
     #[tokio::test]
@@ -240,5 +292,94 @@ mod tests {
             .insert("x-slack-retry-num", "1".parse().unwrap());
         let resp = handler(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn handler_with_routes_all_event_types_and_ignores_unknown_and_bots() {
+        let slack = MockSlackApi::default();
+        let dynamo = MockDynamoStore::default();
+        let cfg = prod_config();
+
+        // message -> ping
+        let ping_body = serde_json::to_vec(&json!({
+            "type": "event_callback",
+            "event": { "type": "message", "channel": "C1", "text": "ping" }
+        }))
+        .unwrap();
+        let resp = handler_with(Request::new(Body::from(ping_body)), &cfg, &slack, &dynamo)
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(slack.posted_messages.lock().unwrap().len(), 1);
+
+        // reaction_added -> curated emoji
+        let reaction_body = serde_json::to_vec(&json!({
+            "type": "event_callback",
+            "event": {
+                "type": "reaction_added",
+                "reaction": "rust_logo",
+                "item": { "channel": "C1", "ts": "123.456" }
+            }
+        }))
+        .unwrap();
+        let resp = handler_with(
+            Request::new(Body::from(reaction_body)),
+            &cfg,
+            &slack,
+            &dynamo,
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(slack.reactions_added.lock().unwrap().len(), 1);
+
+        // team_join -> onboard_user
+        let join_body = serde_json::to_vec(&json!({
+            "type": "event_callback",
+            "event": {
+                "type": "team_join",
+                "user": { "id": "U999", "profile": { "first_name": "Sparky" } }
+            }
+        }))
+        .unwrap();
+        let resp = handler_with(Request::new(Body::from(join_body)), &cfg, &slack, &dynamo)
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(slack.opened_conversations.lock().unwrap().len(), 2);
+
+        // member_joined_channel -> devilbot_dev_welcome
+        let dev_join_body = serde_json::to_vec(&json!({
+            "type": "event_callback",
+            "event": {
+                "type": "member_joined_channel",
+                "user": "U555",
+                "channel": "C_DEVILBOT_DEV"
+            }
+        }))
+        .unwrap();
+        let resp = handler_with(
+            Request::new(Body::from(dev_join_body)),
+            &cfg,
+            &slack,
+            &dynamo,
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(slack.posted_messages.lock().unwrap().len(), 3);
+
+        // bot event, missing event type, and unknown event type -> no-ops
+        for payload in [
+            json!({ "type": "event_callback", "event": { "subtype": "bot_message", "type": "message" } }),
+            json!({ "type": "event_callback", "event": {} }),
+            json!({ "type": "event_callback", "event": { "type": "app_mention" } }),
+        ] {
+            let body = serde_json::to_vec(&payload).unwrap();
+            let resp = handler_with(Request::new(Body::from(body)), &cfg, &slack, &dynamo)
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+        }
     }
 }

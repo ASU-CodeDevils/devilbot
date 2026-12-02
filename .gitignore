@@ -19,3 +19,6 @@ resources/.cargo
 
 # IntelliJ
 .idea
+
+# Coverage artifacts
+lcov.info

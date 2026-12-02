@@ -1,11 +1,10 @@
 use crate::slack;
 
-// This function parses the text event from the slack event subscription
-// if the text contains any form of "ping", it will respond with "pong".
-// This can be used as an example command when creating new commands for
-// the Slack bot.
+/// Responds with `"pong"` in `channel` when a message contains `"ping"`.
+///
+/// Serves as a minimal example command for contributors adding new commands.
 pub async fn run(channel: &str) {
-    let text = "pong";
-    let _status_with_bot_token = slack::chat::post_message(text, channel, true).await;
-    let _status_with_user_token = slack::chat::post_message(text, channel, false).await;
+    if let Err(err) = slack::chat::post_message("pong", channel, true).await {
+        log::error!("Failed to send ping response: {}", err);
+    }
 }

@@ -7,19 +7,19 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-aws-config = "0.51.0"
-aws-sdk-dynamodb = "0.21.0"
-hyper = "0.14.20"
-lambda_http = "0.7.1"
-lambda_runtime = "0.7.0"
-log = "0.4.14"
-openssl = { version = "0.10", features = ["vendored"] }
-serde = "^1"
-serde_derive = "^1"
-serde_json = "1.0.74"
-simple_logger = "4.0.0"
-slack-morphism = { version = "1.3.3", features = ["hyper", "axum"] }
-tokio = { version = "1.15.0", features = ["full"] }
+aws-config = { version = "1.13", features = ["behavior-version-latest"] }
+aws-sdk-dynamodb = "1.141"
+lambda_http = "1.3"
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+simple_logger = "5.2"
+slack-morphism = { version = "2.34", features = ["hyper"] }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "sync"] }
+
+[lib]
+name = "devil_bot_rust"
+path = "src/lib.rs"
 
 [[bin]]
 name = "bootstrap"

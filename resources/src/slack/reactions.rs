@@ -1,27 +1,19 @@
-use slack_morphism::api::{SlackApiReactionsAddRequest, SlackApiReactionsAddResponse};
-use slack_morphism::hyper_tokio::SlackClientHyperConnector;
-use slack_morphism::{SlackApiToken, SlackClient};
+use slack_morphism::api::SlackApiReactionsAddRequest;
 
-use crate::slack::client::build_bot_token;
+use crate::slack::client::{build_bot_token, slack_client};
+use crate::BotError;
 
-/**
- * Adds the specified reaction to a message identified by its timestamp.
- * See https://api.slack.com/methods/reactions.add for request JSON examples.
- */
-pub async fn add(
-    channel: &str,
-    timestamp: &str,
-    reaction: &str,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let client = SlackClient::new(SlackClientHyperConnector::new());
-    let slack_token: SlackApiToken = build_bot_token().await;
+/// Adds an emoji reaction to a message identified by its channel and timestamp.
+///
+/// See <https://api.slack.com/methods/reactions.add>.
+pub async fn add(channel: &str, timestamp: &str, reaction: &str) -> Result<(), BotError> {
+    let client = slack_client()?;
+    let slack_token = build_bot_token()?;
     let session = client.open_session(&slack_token);
 
     let add_reaction_request =
         SlackApiReactionsAddRequest::new(channel.into(), reaction.into(), timestamp.into());
 
-    let _add_reaction_response: SlackApiReactionsAddResponse =
-        session.reactions_add(&add_reaction_request).await?;
-
+    session.reactions_add(&add_reaction_request).await?;
     Ok(())
 }

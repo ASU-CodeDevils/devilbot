@@ -1,61 +1,47 @@
 use slack_morphism::api::{
     SlackApiConversationsOpenRequest, SlackApiConversationsOpenResponse,
-    SlackApiConversationsRepliesRequest, SlackApiConversationsRepliesResponse,
+    SlackApiConversationsRepliesRequest,
 };
-use slack_morphism::hyper_tokio::SlackClientHyperConnector;
-use slack_morphism::{
-    SlackApiToken, SlackBasicChannelInfo, SlackChannelId, SlackClient, SlackHistoryMessage, SlackTs,
-};
+use slack_morphism::{SlackBasicChannelInfo, SlackChannelId, SlackHistoryMessage, SlackTs};
 
-use crate::slack::client::{build_bot_token, build_user_token};
+use crate::slack::client::{build_bot_token, build_token, slack_client};
+use crate::BotError;
 
-/**
- * Opens a conversation.
- * See https://api.slack.com/methods/conversations.open for request JSON examples.
- */
+/// Opens or resumes a direct message or multi-person direct message conversation.
+///
+/// See <https://api.slack.com/methods/conversations.open>.
 pub async fn open(
     users: Vec<&str>,
     is_bot_token: bool,
-) -> Result<
-    SlackApiConversationsOpenResponse<SlackBasicChannelInfo>,
-    Box<dyn std::error::Error + Send + Sync>,
-> {
-    let client = SlackClient::new(SlackClientHyperConnector::new());
-    let slack_token = match is_bot_token {
-        true => build_bot_token().await,
-        false => build_user_token().await,
-    };
+) -> Result<SlackApiConversationsOpenResponse<SlackBasicChannelInfo>, BotError> {
+    let client = slack_client()?;
+    let slack_token = build_token(is_bot_token)?;
     let session = client.open_session(&slack_token);
 
-    let conversation_open_request: SlackApiConversationsOpenRequest =
-        SlackApiConversationsOpenRequest::new().with_users(
-            users
-                .into_iter()
-                .map(|user_string| user_string.into())
-                .collect(),
-        );
+    let conversation_open_request = SlackApiConversationsOpenRequest::new()
+        .with_users(users.into_iter().map(Into::into).collect());
 
-    let open_conversation_response = session
+    let response = session
         .conversations_open(&conversation_open_request)
         .await?;
-    Ok(open_conversation_response)
+    Ok(response)
 }
 
+/// Retrieves a thread of messages posted to a conversation.
+///
+/// See <https://api.slack.com/methods/conversations.replies>.
 pub async fn get_replies(
     channel: &str,
     timestamp: &str,
-) -> Result<Vec<SlackHistoryMessage>, Box<dyn std::error::Error + Send + Sync>> {
-    let client = SlackClient::new(SlackClientHyperConnector::new());
-    let slack_token: SlackApiToken = build_bot_token().await;
+) -> Result<Vec<SlackHistoryMessage>, BotError> {
+    let client = slack_client()?;
+    let slack_token = build_bot_token()?;
     let session = client.open_session(&slack_token);
+
     let slack_channel: SlackChannelId = channel.into();
     let slack_timestamp: SlackTs = timestamp.into();
 
-    let conversations_replies_request =
-        SlackApiConversationsRepliesRequest::new(slack_channel, slack_timestamp);
-
-    let conversations_replies_response: SlackApiConversationsRepliesResponse = session
-        .conversations_replies(&conversations_replies_request)
-        .await?;
-    Ok(conversations_replies_response.messages)
+    let request = SlackApiConversationsRepliesRequest::new(slack_channel, slack_timestamp);
+    let response = session.conversations_replies(&request).await?;
+    Ok(response.messages)
 }

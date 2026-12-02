@@ -1,30 +1,63 @@
 use serde_json::Value;
 
-use crate::commands;
-use crate::get_env_var;
+use crate::{commands, is_development};
 
+/// Handles incoming Slack `team_join` events by sending onboarding messages
+/// when running outside development mode.
 pub async fn handle_team_join_event(body: &Value) {
-    // Deconstruct the body
-    let username: &str = body["event"]["user"]["id"]
-        .as_str()
-        .unwrap_or("invalid_user_name");
-    let mut first_name: &str = body["event"]["user"]["profile"]["first_name"]
-        .as_str()
-        .unwrap_or("invalid_first_name");
+    let Some((user_id, first_name)) = extract_team_join_user(body) else {
+        log::warn!("team_join event missing event.user.id");
+        return;
+    };
 
-    if first_name == "invalid_first_name" {
-        log::info!("Invalid First Name");
-        first_name = "";
-    }
-    let is_development: bool = get_env_var("IS_DEVELOPMENT").parse().unwrap();
-    // Stop the function if this is a development environment and outside the test channel
-    if is_development {
-        log::info!("This is a development environment {}", is_development);
+    if is_development() {
+        log::info!("Skipping team_join onboarding in development mode");
         return;
     }
-    // Call onboard user
-    // Add anything else here that should happen when a user joins the workspace
-    commands::onboard_user::run(username, first_name)
-        .await
-        .unwrap();
+
+    if let Err(err) = commands::onboard_user::run(user_id, first_name).await {
+        log::error!("Error onboarding user {}: {}", user_id, err);
+    }
+}
+
+/// Extracts `(user_id, first_name)` from a `team_join` payload.
+/// Falls back to an empty string when `first_name` is absent.
+pub fn extract_team_join_user(body: &Value) -> Option<(&str, &str)> {
+    let user_id = body["event"]["user"]["id"].as_str()?;
+    let first_name = body["event"]["user"]["profile"]["first_name"]
+        .as_str()
+        .unwrap_or("");
+    Some((user_id, first_name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_user_id_and_first_name() {
+        let body = json!({
+            "event": {
+                "user": {
+                    "id": "U99999",
+                    "profile": { "first_name": "Sparky" }
+                }
+            }
+        });
+        assert_eq!(extract_team_join_user(&body), Some(("U99999", "Sparky")));
+    }
+
+    #[test]
+    fn defaults_missing_first_name_to_empty_string() {
+        let body = json!({
+            "event": { "user": { "id": "U99999" } }
+        });
+        assert_eq!(extract_team_join_user(&body), Some(("U99999", "")));
+    }
+
+    #[test]
+    fn returns_none_when_user_id_missing() {
+        assert_eq!(extract_team_join_user(&json!({ "event": {} })), None);
+    }
 }

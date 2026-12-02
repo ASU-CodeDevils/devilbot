@@ -85,6 +85,15 @@ pub async fn handle_slash_command(cmd: &SlashCommandPayload) -> SlashCommandResp
                 )
             }
         },
+        "/bounty" => match commands::bounty::leaderboard().await {
+            Ok(message) => SlashCommandResponse::in_channel(message),
+            Err(err) => {
+                log::error!("Failed to build /bounty leaderboard: {}", err);
+                SlashCommandResponse::ephemeral(
+                    "Sorry, I couldn't load the bounty leaderboard right now. Please try again later.",
+                )
+            }
+        },
         _ => SlashCommandResponse::ephemeral(format!("Unknown slash command: `{}`", cmd.command)),
     }
 }

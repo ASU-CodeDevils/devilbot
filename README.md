@@ -119,6 +119,7 @@ Configured on the Lambda function in [`lib/devil-bot-rust-cdk-stack.ts`](./lib/d
 | `SLACK_API_BOT_TOKEN` | Slack Bot User OAuth Token (`xoxb-...`). Pass at deploy time via shell env var; never commit secrets! |
 | `SLACK_API_USER_TOKEN` | Slack User OAuth Token (`xoxp-...`) used for personal onboarding DMs. Never commit secrets! |
 | `BUNS_TABLE_NAME` | Automatically injected name of the DynamoDB `buns-table`. |
+| `BOUNTY_TABLE_NAME` | Automatically injected name of the DynamoDB `bounty-table` backing `/bounty` (`user_id` string PK, `points` number attribute). |
 | `IS_DEVELOPMENT` | `'true'` for dev stacks (limits bot activity to `TEST_CHANNEL_ID`); `'false'` for production. |
 | `TEST_CHANNEL_ID` | Slack channel ID for safe development testing (`C0351GJ62Q0` / `#devil-bot-test`). |
 | `INTROS_CHANNEL_ID` | Slack channel ID for `#intros` (`CMGU8033K`). |

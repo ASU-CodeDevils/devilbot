@@ -46,10 +46,19 @@ pub fn build_token(is_bot_token: bool) -> Result<SlackApiToken, BotError> {
     }
 }
 
+/// Wraps a non-empty raw Slack OAuth token string into a [`SlackApiToken`].
+pub fn build_token_from_value(raw_token: &str) -> Result<SlackApiToken, BotError> {
+    let trimmed = raw_token.trim();
+    if trimmed.is_empty() {
+        return Err("Slack API token must not be empty".into());
+    }
+    let token_value: SlackApiTokenValue = trimmed.to_string().into();
+    Ok(SlackApiToken::new(token_value))
+}
+
 fn build_token_from_env(env_var: &str) -> Result<SlackApiToken, BotError> {
     let slack_token_string = get_env_var(env_var)?;
-    let token_value: SlackApiTokenValue = slack_token_string.into();
-    Ok(SlackApiToken::new(token_value))
+    build_token_from_value(&slack_token_string)
 }
 
 #[cfg(test)]
@@ -57,9 +66,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn builds_token_from_valid_value_and_rejects_empty() {
+        let token = build_token_from_value("xoxb-example-token").unwrap();
+        assert_eq!(token.token_value.0, "xoxb-example-token");
+        assert!(build_token_from_value("").is_err());
+        assert!(build_token_from_value("   ").is_err());
+    }
+
+    #[test]
     fn slack_client_initializes_and_reuses_singleton() {
         let first = slack_client().expect("initializes client") as *const _;
         let second = slack_client().expect("reuses client") as *const _;
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn build_token_errors_when_env_vars_unset() {
+        assert!(build_token(true).is_err());
+        assert!(build_token(false).is_err());
     }
 }

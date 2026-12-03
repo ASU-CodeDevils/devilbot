@@ -9,6 +9,41 @@ use slack_morphism::{
 use crate::slack::client::{build_bot_token, build_token, slack_client};
 use crate::BotError;
 
+/// Builds a [`SlackApiChatPostMessageRequest`] from channel and content.
+pub fn build_post_message_request(
+    content: &SlackMessageContent,
+    channel: &str,
+) -> SlackApiChatPostMessageRequest {
+    SlackApiChatPostMessageRequest::new(channel.into(), content.clone())
+}
+
+/// Builds a threaded [`SlackApiChatPostMessageRequest`] replying to `thread_timestamp`.
+pub fn build_reply_message_request(
+    text: &str,
+    channel: &str,
+    thread_timestamp: &str,
+) -> SlackApiChatPostMessageRequest {
+    SlackApiChatPostMessageRequest::new(
+        channel.into(),
+        SlackMessageContent::new().with_text(text.into()),
+    )
+    .with_thread_ts(thread_timestamp.into())
+}
+
+/// Builds a [`SlackApiChatPostEphemeralRequest`] visible only to `user` in `channel`.
+pub fn build_ephemeral_message_request(
+    channel: &str,
+    user: &str,
+    text: &str,
+) -> SlackApiChatPostEphemeralRequest {
+    let message_content = SlackMessageContent::new().with_text(text.into());
+    SlackApiChatPostEphemeralRequest::new(
+        SlackChannelId(channel.to_string()),
+        SlackUserId(user.to_string()),
+        message_content,
+    )
+}
+
 /// Posts a plain-text message to the specified Slack channel.
 ///
 /// See <https://api.slack.com/methods/chat.postMessage>.
@@ -29,12 +64,7 @@ pub async fn reply_message(
     let slack_token = build_bot_token()?;
     let session = client.open_session(&slack_token);
 
-    let post_chat_request = SlackApiChatPostMessageRequest::new(
-        channel.into(),
-        SlackMessageContent::new().with_text(text.into()),
-    )
-    .with_thread_ts(thread_timestamp.into());
-
+    let post_chat_request = build_reply_message_request(text, channel, thread_timestamp);
     session.chat_post_message(&post_chat_request).await?;
     Ok(())
 }
@@ -51,8 +81,7 @@ pub async fn post_message_with_content(
     let slack_token = build_token(is_bot_token)?;
     let session = client.open_session(&slack_token);
 
-    let post_chat_request = SlackApiChatPostMessageRequest::new(channel.into(), content.clone());
-
+    let post_chat_request = build_post_message_request(content, channel);
     session.chat_post_message(&post_chat_request).await?;
     Ok(())
 }
@@ -65,18 +94,9 @@ pub async fn post_ephemeral_message(channel: &str, user: &str, text: &str) -> Re
     let slack_token = build_bot_token()?;
     let session = client.open_session(&slack_token);
 
-    let message_content = SlackMessageContent::new().with_text(text.into());
-    let slack_channel_id = SlackChannelId(channel.to_string());
-    let slack_user_id = SlackUserId(user.to_string());
+    log::debug!("Posting ephemeral message to channel {}", channel);
 
-    log::debug!(
-        "Posting ephemeral message to channel {:?}",
-        slack_channel_id
-    );
-
-    let request =
-        SlackApiChatPostEphemeralRequest::new(slack_channel_id, slack_user_id, message_content);
-
+    let request = build_ephemeral_message_request(channel, user, text);
     session.chat_post_ephemeral(&request).await?;
     Ok(())
 }
@@ -146,6 +166,26 @@ pub async fn schedule_message_with_content(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_post_reply_and_ephemeral_requests() {
+        let content = SlackMessageContent::new().with_text("pong".into());
+        let post_req = build_post_message_request(&content, "C123");
+        let post_json = serde_json::to_value(&post_req).unwrap();
+        assert_eq!(post_json["channel"], "C123");
+        assert_eq!(post_json["text"], "pong");
+
+        let reply_req = build_reply_message_request("Welcome!", "C_INTROS", "123.456");
+        let reply_json = serde_json::to_value(&reply_req).unwrap();
+        assert_eq!(reply_json["channel"], "C_INTROS");
+        assert_eq!(reply_json["thread_ts"], "123.456");
+
+        let eph_req = build_ephemeral_message_request("C123", "U999", "Only for you");
+        let eph_json = serde_json::to_value(&eph_req).unwrap();
+        assert_eq!(eph_json["channel"], "C123");
+        assert_eq!(eph_json["user"], "U999");
+        assert_eq!(eph_json["text"], "Only for you");
+    }
 
     #[test]
     fn build_schedule_request_serializes_channel_text_and_post_at() {

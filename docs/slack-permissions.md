@@ -41,26 +41,26 @@ Used only for sending the personal welcome DM from the CodeDevils officer accoun
 | `message.groups` | Bot | `groups:history` | `event_handlers/message_event_handler.rs` | Listens for messages in private channels (such as `#devil-bot-test`). |
 | `reaction_added` | Bot | `reactions:read` | `event_handlers/reaction_added_event_handler.rs` | Mirrors curated emoji reactions in channels DevilBot has joined. |
 | `team_join` | Bot | `users:read` | `event_handlers/team_join_event_handler.rs` | Triggers automated onboarding DMs when a new member joins the workspace. |
-| `member_joined_channel` | Bot | `channels:read`, `groups:read` | Planned (`#62`) | Sends onboarding guidance when someone joins the DevilBot dev channel. |
+| `member_joined_channel` | Bot | `channels:read`, `groups:read` | `event_handlers/member_joined_channel_event_handler.rs` | Sends onboarding guidance when someone joins the DevilBot dev channel. |
 
 ### Slack Web API Methods
 | API Method | Token Type | Required OAuth Scopes | Wrapper / Module | Feature Description |
 | --- | --- | --- | --- | --- |
-| `chat.postMessage` | Bot & User | `chat:write` | `slack/chat.rs` (`post_message`, `reply_message`, `post_message_with_content`) | Posts `pong`, Block Kit onboarding DMs, personal officer welcome DMs, and `#intros` thread replies. |
+| `chat.postMessage` | Bot & User | `chat:write` | `slack/chat.rs` (`post_message`, `reply_message`, `post_message_with_content`) | Posts `pong`, Block Kit onboarding DMs, personal officer welcome DMs, DevilBot Dev welcomes, and `#intros` thread replies. |
 | `chat.postEphemeral` | Bot | `chat:write` | `slack/chat.rs` (`post_ephemeral_message`) | Posts private in-channel responses visible only to the invoking user (e.g., `/help`). |
-| `chat.scheduleMessage` | Bot (or User) | `chat:write` | Planned (`#37`) | Schedules future channel announcements at a given Unix timestamp. |
+| `chat.scheduleMessage` | Bot (or User) | `chat:write` | `slack/chat.rs` (`schedule_message`, `schedule_message_with_content`) | Schedules future channel announcements at a given Unix timestamp. |
 | `conversations.open` | Bot & User | `im:write` (and `mpim:write` for group DMs) | `slack/conversations.rs` (`open`) | Opens a DM channel between DevilBot (or officer account) and a new member. |
 | `conversations.replies` | Bot | `channels:history`, `groups:history`, `im:history`, `mpim:history` | `slack/conversations.rs` (`get_replies`) | Checks whether DevilBot has already replied to a thread in `#intros`. |
 | `reactions.add` | Bot | `reactions:write` | `slack/reactions.rs` (`add`) | Adds `:buns:`, `#intros` welcome emojis, and mirrored reaction emojis. |
-| `users.info` | Bot | `users:read` | Planned (`#30`, `#28`, `#57`) | Maps Slack user / enterprise user IDs (`U...`/`W...`) to canonical display names for leaderboards. |
-| `users.identity` | User | `identity.basic` | Planned (`#30`) | Retrieves the authenticated user's own identity (Sign in with Slack flow). |
+| `users.info` | Bot | `users:read` | `slack/users.rs` (`get_user_info`, `get_canonical_name`, `resolve_canonical_names`) | Maps Slack user / enterprise user IDs (`U...`/`W...`) to canonical display names for leaderboards. |
+| `users.identity` | User | `identity.basic` | Optional / Unused (superseded by `users.info`) | Retrieves only the authenticated caller's own identity (Sign in with Slack flow); not used by DevilBot. |
 
 ### Slash Commands
-| Slash Command | Token Type | Required OAuth Scopes | Status / Issue | Description |
+| Slash Command | Token Type | Required OAuth Scopes | Handler / Module | Description |
 | --- | --- | --- | --- | --- |
-| `/buns` | Bot | `commands`, `users:read` | Planned (`#28`) | Displays the top 5 users on the buns leaderboard with canonical names. |
-| `/bounty` | Bot | `commands`, `users:read` | Planned (`#57`) | Displays the top 5 users on the bounty point leaderboard. |
-| `/help` | Bot | `commands`, `chat:write` | Planned (`#49`) | Returns workspace info and a list of available DevilBot commands. |
+| `/buns` | Bot | `commands`, `users:read` | `commands/buns.rs` & `slack/slash_commands.rs` | Displays the top 5 users on the buns leaderboard with canonical names. |
+| `/bounty` | Bot | `commands`, `users:read` | `commands/bounty.rs` & `slack/slash_commands.rs` | Displays the top 5 users on the bounty point leaderboard. |
+| `/help` | Bot | `commands`, `chat:write` | `commands/help.rs` & `slack/slash_commands.rs` | Returns workspace info and a list of available DevilBot commands. |
 
 ## Updating This Matrix
 Whenever a pull request adds a new Slack event subscription, Web API method, or Slash Command:

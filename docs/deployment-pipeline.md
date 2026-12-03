@@ -31,9 +31,12 @@ This guide covers how DevilBot automatically deploys production updates from mer
    - `AWS_DEPLOY_ROLE_ARN`: The `GitHubDeployRoleArn` output from step 2 above.
    - `SLACK_API_BOT_TOKEN`: Production Slack Bot User OAuth token (`xoxb-...`).
    - `SLACK_API_USER_TOKEN`: Production Slack User OAuth token (`xoxp-...`).
+   - `DISCORD_BOT_TOKEN` *(optional)*: Discord Bot Token used for outbound Discord REST API v10 requests.
 3. Add the following **Repository / Environment Variables**:
    - `ENABLE_PROD_DEPLOY`: Set to `true` once AWS OIDC and secrets are configured to enable automatic deployments on every merge to `main`.
    - `AWS_REGION` *(optional)*: Defaults to `us-east-1`.
+   - `DEVILBOT_DEV_CHANNEL_ID` *(optional)*: Slack channel ID for the DevilBot Dev channel onboarding welcome (`member_joined_channel`).
+   - `DISCORD_PUBLIC_KEY` *(optional)*: Hex-encoded Ed25519 public key from the Discord Developer Portal for verifying Interaction signatures.
 
 ## Re-synthesizing with `cdk-pipelines-github`
 If you want to generate a multi-stage CDK Pipelines workflow file directly from `createDevilBotPipeline`, run:

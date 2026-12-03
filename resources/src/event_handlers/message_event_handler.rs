@@ -1,80 +1,119 @@
 use serde_json::Value;
 use slack_morphism::SlackHistoryMessage;
 
-use crate::commands;
-use crate::get_env_var;
 use crate::slack::conversations::get_replies;
+use crate::{commands, get_env_var, is_bot_event, is_development, should_process_channel};
 
+/// Handles incoming Slack `message` events.
+///
+/// Supports:
+/// - `"ping"` -> responds with `"pong"`
+/// - Messages containing `"buns"` -> increments user's buns count and adds `:buns:` reaction
+/// - Threaded replies in `#intros` containing `"welcome to codedevils"` -> reacts and replies once
 pub async fn handle_message_event(body: &Value) {
-    // Destructure everything needed
-    let is_bot: bool = body["event"]["subtype"] == "bot_message";
-    if is_bot {
-        log::info!("This is a bot");
-        return;
-    }
-    let channel: &str = body["event"]["channel"]
-        .as_str()
-        .unwrap_or("invalid_channel");
-    let text: String = body["event"]["text"]
-        .as_str()
-        .unwrap_or("invalid_text")
-        .to_lowercase();
-    let timestamp: &str = body["event"]["event_ts"]
-        .as_str()
-        .unwrap_or("invalid_timestamp");
-    let enterprise_user_id: &str = body["enterprise_id"]
-        .as_str()
-        .unwrap_or("invalid_enterprise_user_id");
-    let _user: &str = body["event"]["user"].as_str().unwrap_or("invalid_user");
-    let is_development = get_env_var("IS_DEVELOPMENT").parse().unwrap();
-    let test_channel_id = get_env_var("TEST_CHANNEL_ID");
-    let intros_channel_id = get_env_var("INTROS_CHANNEL_ID");
-    // Stop the function if this is a development environment and outside the test channel
-    if channel != test_channel_id && is_development {
-        log::info!("This is a development environment {}", is_development);
+    if is_bot_event(body) {
+        log::debug!("Ignoring bot message");
         return;
     }
 
-    // Match appropriate function
+    let Some(channel) = body["event"]["channel"].as_str() else {
+        log::warn!("Message event missing channel field");
+        return;
+    };
+
+    let test_channel_id = get_env_var("TEST_CHANNEL_ID").unwrap_or_default();
+    if !should_process_channel(channel, is_development(), &test_channel_id) {
+        log::debug!("Skipping message outside test channel in development mode");
+        return;
+    }
+
+    let text = body["event"]["text"].as_str().unwrap_or("").to_lowercase();
+    let timestamp = body["event"]["event_ts"].as_str();
+    let user_id = body["event"]["user"].as_str();
+
+    // Dispatch exact-match message commands
     match text.as_str() {
         // Add new commands below and create new async functions for them.
         "ping" => commands::ping::run(channel).await,
-        _ => log::info!("Invalid command: {:?}", ..),
+        _ => log::debug!("No exact command matched for text: {:?}", text),
     }
+
+    // Track "buns" mentions per user
     if text.contains("buns") {
-        commands::buns::run(channel, enterprise_user_id, timestamp)
-            .await
-            .unwrap_or_else(|err| log::info!("Error running buns command: {}", err));
+        if let (Some(uid), Some(ts)) = (user_id, timestamp) {
+            if let Err(err) = commands::buns::run(channel, uid, ts).await {
+                log::error!("Error running buns command: {}", err);
+            }
+        } else {
+            log::warn!("Skipping buns command: missing user or event_ts in payload");
+        }
     }
-    // The timestamp of the base message of the thread
-    let event_thread_timestamp: &str = body["event"]["thread_ts"].as_str().unwrap_or("invalid_ts");
-    let is_message_reply: bool =
-        !event_thread_timestamp.is_empty() || event_thread_timestamp != "invalid_ts";
-    // Call get_conversation_replies to get the replies to the base message
-    let replies = get_replies(channel, event_thread_timestamp)
-        .await
-        .unwrap_or_else(|err| -> Vec<SlackHistoryMessage> {
-            log::info!("Error getting replies: {}", err);
-            vec![]
-        });
-    // Check if DevilBot has replied to this thread already
-    let mut bot_replies_exist: bool = false;
-    if !replies.is_empty()
-        && replies
-            .iter()
-            .any(|slack_history_message| -> bool { slack_history_message.sender.bot_id.is_some() })
-    {
-        bot_replies_exist = true;
+
+    // Reply once to welcome threads in #intros (avoid calling conversations.replies unless needed)
+    let intros_channel_id = match get_env_var("INTROS_CHANNEL_ID") {
+        Ok(id) => id,
+        Err(err) => {
+            log::warn!("INTROS_CHANNEL_ID not configured: {}", err);
+            return;
+        }
+    };
+
+    if let Some(thread_ts) = extract_thread_ts(body) {
+        if channel == intros_channel_id && text.contains("welcome to codedevils") {
+            let replies = get_replies(channel, thread_ts).await.unwrap_or_else(|err| {
+                log::error!("Error getting conversation replies: {}", err);
+                vec![]
+            });
+
+            if !has_bot_reply(&replies) {
+                if let Err(err) =
+                    commands::introduction_reply::send(thread_ts, &intros_channel_id).await
+                {
+                    log::error!("Error running introduction reply command: {}", err);
+                }
+            }
+        }
     }
-    // If the message is a reply and DevilBot has not replied to the thread,
-    // call the introduction reply function
-    if channel == intros_channel_id
-        && is_message_reply
-        && text.contains("welcome to codedevils")
-        && !bot_replies_exist
-    {
-        commands::introduction_reply::send(event_thread_timestamp, intros_channel_id)
-            .await
-            .unwrap_or_else(|err| log::info!("Error running introduction reply command: {}", err));
+}
+
+/// Extracts a non-empty `event.thread_ts` value if the message is part of a thread.
+pub fn extract_thread_ts(body: &Value) -> Option<&str> {
+    body["event"]["thread_ts"]
+        .as_str()
+        .filter(|ts| !ts.trim().is_empty())
+}
+
+/// Returns `true` if any message in `replies` was sent by a bot.
+pub fn has_bot_reply(replies: &[SlackHistoryMessage]) -> bool {
+    replies.iter().any(|msg| msg.sender.bot_id.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn extract_thread_ts_returns_none_for_missing_or_empty() {
+        assert_eq!(extract_thread_ts(&json!({ "event": {} })), None);
+        assert_eq!(
+            extract_thread_ts(&json!({ "event": { "thread_ts": "" } })),
+            None
+        );
+        assert_eq!(
+            extract_thread_ts(&json!({ "event": { "thread_ts": "   " } })),
+            None
+        );
+    }
+
+    #[test]
+    fn extract_thread_ts_returns_valid_timestamp() {
+        let body = json!({ "event": { "thread_ts": "1645903860.916719" } });
+        assert_eq!(extract_thread_ts(&body), Some("1645903860.916719"));
+    }
+
+    #[test]
+    fn has_bot_reply_handles_empty_slice() {
+        assert!(!has_bot_reply(&[]));
     }
 }

@@ -1,37 +1,36 @@
-import { expect as expectCDK, haveResourceLike } from '@aws-cdk/assert'
-import * as cdk from '@aws-cdk/core'
-import * as RustLambda from '../lib/devil-bot-rust-cdk-stack'
-import { Code, CodeConfig } from '@aws-cdk/aws-lambda'
+import * as cdk from 'aws-cdk-lib'
+import { Match, Template } from 'aws-cdk-lib/assertions'
+import { Code, CodeConfig } from 'aws-cdk-lib/aws-lambda'
+import { DevilBotRustCdkStack } from '../lib/devil-bot-rust-cdk-stack'
 
 let fromAssetMock: jest.SpyInstance
 
 beforeAll(() => {
   fromAssetMock = jest.spyOn(Code, 'fromAsset').mockReturnValue({
     isInline: false,
-    bind: (): CodeConfig => {
-      return {
-        s3Location: {
-          bucketName: 'my-bucket',
-          objectKey: 'my-key',
-        },
-      }
-    },
+    bind: (): CodeConfig => ({
+      s3Location: {
+        bucketName: 'my-bucket',
+        objectKey: 'my-key',
+      },
+    }),
     bindToResource: () => {
       return
     },
-  } as any)
+  } as unknown as ReturnType<typeof Code.fromAsset>)
 })
 
 afterAll(() => {
   fromAssetMock?.mockRestore()
 })
 
-test('Lambda function and corresponding IAM role is created', () => {
-  const app = new cdk.App()
-  const stack = new RustLambda.DevilBotRustCdkStack(app, 'RustLambda')
+describe('DevilBotRustCdkStack', () => {
+  test('creates Lambda function, IAM role, DynamoDB table, LogGroup, and API Gateway', () => {
+    const app = new cdk.App()
+    const stack = new DevilBotRustCdkStack(app, 'RustLambda')
+    const template = Template.fromStack(stack)
 
-  expectCDK(stack).to(
-    haveResourceLike('AWS::IAM::Role', {
+    template.hasResourceProperties('AWS::IAM::Role', {
       AssumeRolePolicyDocument: {
         Statement: [
           {
@@ -44,23 +43,54 @@ test('Lambda function and corresponding IAM role is created', () => {
         ],
         Version: '2012-10-17',
       },
-      ManagedPolicyArns: [],
     })
-  )
 
-  expectCDK(stack).to(
-    haveResourceLike('AWS::Lambda::Function', {
-      Role: {},
-      Architectures: ['arm64'],
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Architectures: ['x86_64'],
       Description:
         'Deploying a Rust function on Lambda using the custom runtime to back our Slack bot endpoint.',
       Environment: {
-        Variables: {
+        Variables: Match.objectLike({
           RUST_BACKTRACE: '1',
-        },
+          IS_DEVELOPMENT: 'true',
+          TEST_CHANNEL_ID: 'C0351GJ62Q0',
+          INTROS_CHANNEL_ID: 'CMGU8033K',
+        }),
       },
-      Handler: 'not.required',
-      Runtime: 'provided.al2',
+      Handler: 'bootstrap',
+      Runtime: 'provided.al2023',
     })
-  )
+
+    template.hasResourceProperties('AWS::DynamoDB::Table', {
+      KeySchema: [
+        {
+          AttributeName: 'user_id',
+          KeyType: 'HASH',
+        },
+      ],
+      BillingMode: 'PAY_PER_REQUEST',
+    })
+
+    template.hasResourceProperties('AWS::Logs::LogGroup', {
+      RetentionInDays: 1,
+    })
+
+    template.resourceCountIs('AWS::ApiGateway::RestApi', 1)
+  })
+
+  test('sets IS_DEVELOPMENT to false for production stacks', () => {
+    const app = new cdk.App()
+    const prodStack = new DevilBotRustCdkStack(app, 'ProdStack', {
+      isDevelopment: false,
+    })
+    const template = Template.fromStack(prodStack)
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          IS_DEVELOPMENT: 'false',
+        }),
+      },
+    })
+  })
 })

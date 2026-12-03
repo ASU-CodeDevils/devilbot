@@ -5,42 +5,32 @@
     "devil-bot-rust-cdk": "bin/devil-bot-rust-cdk.js"
   },
   "scripts": {
-    "prettier": "prettier --write './@(lib)/**/*@(.ts|.tsx)'",
+    "prettier": "prettier --write '{bin,lib,test}/**/*.ts'",
+    "prettier:check": "prettier --check '{bin,lib,test}/**/*.ts'",
     "build": "tsc",
     "watch": "tsc -w",
     "test": "jest",
     "cdk": "cdk",
-    "deploy": "./build-function.sh && cdk deploy",
-    "prepare": "husky install"
+    "deploy": "./build-function.sh && npx cdk deploy"
   },
   "engines": {
-    "npm": ">=8.0.0",
-    "node": ">=16.0.0"
+    "npm": ">=10.0.0",
+    "node": ">=20.0.0"
   },
   "devDependencies": {
-    "@aws-cdk/assert": "2.37.1",
-    "@types/jest": "^28.1.7",
-    "@types/node": "18.7.5",
-    "aws-cdk": "^2.37.1",
-    "jest": "^28.0.0",
-    "prettier": "2.7.1",
-    "ts-jest": "^28.0.0",
-    "ts-node": "^10.0.0",
-    "typescript": "~4.7.4"
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.7",
+    "aws-cdk": "^2.1149.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.1",
+    "ts-jest": "^29.4.15",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@aws-cdk/aws-apigateway": "1.168.0",
-    "@aws-cdk/aws-dynamodb": "1.168.0",
-    "@aws-cdk/aws-iam": "1.168.0",
-    "@aws-cdk/aws-lambda": "1.168.0",
-    "@aws-cdk/core": "1.168.0",
-    "aws-cdk-lib": "2.37.1",
-    "constructs": "^10.1.77",
-    "husky": "7.0.4",
-    "source-map-support": "0.5.21"
-  },
-  "lint-staged": {
-    "*.{js,ts,json,md}": "prettier --write"
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.8.1",
+    "source-map-support": "^0.5.21"
   },
   "prettier": {
     "semi": false,

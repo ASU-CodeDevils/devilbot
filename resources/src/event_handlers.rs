@@ -1,6 +1,5 @@
-// When you create new files under the commands directory
-// you will need to declare them as public modules below.
-// This will allow you to import them into main.rs.
+// When you create new files under the event_handlers directory,
+// declare them as public modules below so they can be dispatched from lib.rs.
 // Read more here: https://doc.rust-lang.org/rust-by-example/mod.html
 
 pub mod message_event_handler;

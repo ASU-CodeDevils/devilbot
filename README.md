@@ -1,191 +1,217 @@
-# Devil Bot Rust
-![devil_bot_rust](https://github.com/ASU-CodeDevils/devil_bot_rust/actions/workflows/check-and-lint.yaml/badge.svg) ![devil_bot_rust](https://github.com/ASU-CodeDevils/devil_bot_rust/actions/workflows/build-and-test.yaml/badge.svg) [![codecov](https://codecov.io/gh/ASU-CodeDevils/devil_bot_rust/branch/main/graph/badge.svg?token=6NS5GOSXZ2)](https://codecov.io/gh/ASU-CodeDevils/devil_bot_rust) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+# DevilBot
+
+[![Check and Lint](https://github.com/ASU-CodeDevils/devilbot/actions/workflows/check-and-lint.yaml/badge.svg)](https://github.com/ASU-CodeDevils/devilbot/actions/workflows/check-and-lint.yaml)
+[![Test with Code Coverage](https://github.com/ASU-CodeDevils/devilbot/actions/workflows/build-and-test.yaml/badge.svg)](https://github.com/ASU-CodeDevils/devilbot/actions/workflows/build-and-test.yaml)
+[![codecov](https://codecov.io/gh/ASU-CodeDevils/devilbot/branch/main/graph/badge.svg?token=6NS5GOSXZ2)](https://codecov.io/gh/ASU-CodeDevils/devilbot)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 ## Table of Contents
 1. [Overview](#overview)
-2. [Prereqs](#prereqs)
-3. [Getting Started with Git](#getting-started-with-git)
-4. [Set up AWS account](#set-up-aws-account)
-5. [Connecting to your AWS Account to your personal device](#connecting-to-your-aws-account-to-your-personal-device)
-6. [Set up project for AL2 target Mac, Ubuntu (aarch64/x86_64), and Windows (WSL 2 Ubuntu 20.04 LTS)](#set-up-project-for-al2-target-mac-ubuntu-aarch64x86_64-and-windows-wsl-2-ubuntu-2004-lts)
-7. [After your project is set up use the following to build your code and deploy it to AWS test](#after-your-project-is-set-up-use-the-following-to-build-your-code-and-deploy-it-to-aws-test)
-8. [Setting up to test against a personal Slack bot](#setting-up-to-test-against-a-personal-slack-bot)
-9. [Useful CDK commands and their descriptions](#useful-cdk-commands-and-their-descriptions)
-10. [How to Enable API Throttling](#how-to-enable-api-throttling)
-11. [Slack-Morphism](#slack-morphism)
+2. [Architecture & Project Structure](#architecture--project-structure)
+3. [Prerequisites](#prerequisites)
+4. [Getting Started with Git](#getting-started-with-git)
+5. [Setting Up Your AWS Account](#setting-up-your-aws-account)
+6. [Connecting Your AWS Account Locally](#connecting-your-aws-account-locally)
+7. [Building and Deploying](#building-and-deploying)
+8. [Environment Variables](#environment-variables)
+9. [Testing Against a Personal Slack Bot](#testing-against-a-personal-slack-bot)
+10. [Useful Commands](#useful-commands)
+11. [Testing with HTTP POST Requests](#testing-with-http-post-requests)
+12. [How to Enable API Throttling](#how-to-enable-api-throttling)
+13. [References](#references)
 
 ## Overview
-* A Rust implementation of a Slack bot that will be used by the CodeDevils Slack workspace.
-* All resources are managed using AWS CDK.
-* The main driver is AWS API Gateway to provide static endpoints and AWS Lambda for serverless compute/request handling.
+- A serverless Rust bot built for ASU CodeDevils.
+- All cloud infrastructure is defined as code using **AWS CDK v2** (TypeScript).
+- **AWS API Gateway** exposes a static HTTPS endpoint backed by a custom-runtime (`provided.al2023`) **AWS Lambda** function written in Rust and backed by **Amazon DynamoDB**.
 
-## Prereqs
-* Install Rust: https://rustup.rs/
-* Install NodeJS v16 (latest LTS version): https://nodejs.org/en/download/
-* Install AWS CLI: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
-* Install AWS CDK Toolkit: `npm install -g aws-cdk`
-* You may get a warning that -g is deprecated and to use --location=global instead
-
-## Getting Started with Git
-1. Create a new local directory for this project.
-1. Run `git clone https://github.com/ASU-CodeDevils/devil_bot_rust.git` in that new directory.
-
-## Set up AWS account
-1. Create a new AWS account for free: https://aws.amazon.com
-1. Go to the IAM console (type "IAM" in search bar on AWS website after logging in).
-1. Click on "Users" on the left-hand side bar under "Access Management".
-1. Click "Add Users" to the right.
-1. For username choose something like "devil-bot-test-user-${your_asu_alias}" (e.g. "devil-bot-test-user-jtmichel").
-1. Make sure "Access key - Programmatic access" check box is checked.
-1. Click "Next: Permissions".
-1. Click "Attach existing policies directly".
-1. Check "AdministratorAccess" (you can use less permissions if you know what you're doing, but this should work fine as long as you don't give away your credentials).
-1. Click "Next: Tags".
-1. Click "Next: Review".
-1. Click "Create user".
-1. Copy both your "Access key ID" and your "Secret access key" somewhere locally (only store this temporarily then delete).
-1. Continue to "Connecting to your AWS Account" steps below.
-
-## Connecting to your AWS Account to your personal device
-1. Run the following on your personal device's terminal.
-1. `aws configure`
-1. For "access key" use your "Access key ID" from the "Set up AWS account" instructions above.
-1. For "secret access key" use your "Secret access key" from the "Set up AWS account" instructions above.
-1. For "default region name" use: `us-east-1`
-1. For "defaut output format" use: `None` (just leave blank and press enter)
-
-## Set up project for AL2 target Mac, Ubuntu (aarch64/x86_64), and Windows (WSL 2 Ubuntu 20.04 LTS)
-1. If on Windows install and configure Ubuntu 20.04 LTS using WSL2 the following step are to be done wihtin that VM
-https://docs.microsoft.com/en-us/windows/wsl/install
-1. Ensure you've installed Rust, NPM, AWS-CDK Toolkit, and AWS-CLI
-1. Confirm you've setup your AWS account and Connected it!
-1. `chmod +x build-function.sh`
-1. `sh build-function.sh`
-1. `cdk bootstrap`
-1. `cdk deploy`
-
-## After your project is set up use the following to build your code and deploy it to AWS test
-### Note: This will deploy only to dev
-1. `sh build-function.sh`
-2. `cdk diff` (optional, but useful command)
-3. `cdk deploy --app 'cdk.out/' DevilBotRustCdkStack` 
-
-## Setting up to test against a personal Slack bot
-1. Do the following after creating the above infrastructure (after successfully running `cdk deploy` to your personal AWS account).
-1. Go to the API Gateway console (type "API Gateway" in search bar on AWS website after logging in).
-1. Click on "APIs" on the left-hand side bar under "API Gateway".
-1. Check to make sure you are signed in under us-east-1
-1. Click on "RustSlackEndpoint".
-1. Click on "Stages" on the left-hand side bar under "API: RustSlackEndpoint".
-1. Click on "Prod" under "Stages".
-1. Copy the "Invoke URL" provided.
-1. Contact one of our officers and tell them you have your Slack bot API Gateway endpoint ready for a personal Slack bot app.
-1. Provide the officer with the URL and they will give you a Bot API Token which you can then plug in to the `environment` list in `devil-bot-rust-cdk-stack.ts`.
-1. While you are developing, make sure to limit you testing to the `#devil-bot-test` channel in Slack. Or if you are testing a feture that is not in a channel, reach out to Rhett or Jason for some creative ideas to test. We don't want to spam other public channels. The ID for the test channel is `C0351GJ62Q0`
-1. When you have your code ready for review, remove the environment variable for the Bot token before creating your PR. Follow the instructions found in `CONTRIBUTING.md` for more info on creating your PR. If you don't remove this token before making a commit, Slack will uninstall your bot.
-
-## Useful CDK commands and their descriptions
- * `npm run build`   compile typescript to js
- * `npm run watch`   watch for changes and compile
- * `npm run test`    perform the jest unit tests
- * `cargo fmt --all --check --manifest-path resources/Cargo.toml` Checks code formatting for Rust
- * `rustup update`   update Rust
- * `cdk diff`        compare deployed stack with current state
- * `cdk synth`       emits the synthesized CloudFormation template
- * `cdk deploy --all`      deploy all stacks to your default AWS account/region
- * `cdk deploy --app 'cdk.out/' DevilBotRustCdkStack` Deploys to the production Stack of your DevilBot (not the real production version)
- * `cdk deploy --app 'cdk.out/' DevilBotRustCdkStackDev` Deploys the Dev Stack of your Devil Bot
- 
-Any of these three commands `cdk deploy` `cdk deploy --app 'cdk.out/' DevilBotRustCdkStack` `cdk deploy --app 'cdk.out/' DevilBotRustCdkStackDev` will deploy your DevilBot to AWS. We run this app in two stages so it is essentially like having two separate apps. This is mainly so Rhett can deploy the production version from the same account his dev version is on. You are fine to use either stages or both on your account, but:
- 
- * Make sure that you have the correct API key for that Bot or else it won't function. 
- * Make sure that the invoke URL you use for that Bot is the same one that is on the Stage you are expecting
-
-## Testing with POST requests
-Sometimes you may not want to spam messages into the Slack channels when you want to test. In this case you can POST messages directly to your API Gateway endpoint and view CloudWatch logs to troubleshoot problems with your code.
-
-### Postman
-Postman is a UI alternative to using [`curl`](https://everything.curl.dev).
-1. Download postman for free from https://www.postman.com/downloads/
-1. Ignore the make an account messages and "workspaces" and just use the "scratchpad" offline feature. This used to be the only way Postman operated, but they are trying to make money so we will forgive them for begging us to use cloud storage on a platform that definitely doesn't need it.
-1. Under the scratchpad menu "Overview" click on the "Create a request" button.
-1. Click on the "GET" dropdown and swap to "POST".
-1. In the "Enter request URL" box insert your API Gateway URL obtained in the [Setting up to test against a personal Slack bot](#setting-up-to-test-against-a-personal-slack-bot) section.
-1. Click on the "Body" tab and enter a modified version of one of the message body from below.
-1. Click on the "raw" radio button, and select "JSON" from the dropdown to the right of the radio buttons.
-1. You can now send requests directly to your endpoint.
-
-### Example Message Event Body JSON
-```javascript
-{
-    "api_app_id": "XXXXXXXXXXX",
-    "authorizations": [
-        {
-            "enterprise_id": "XXXXXXXXX",
-            "is_bot": false,
-            "is_enterprise_install": false,
-            "team_id": "XXXXXXXXX",
-            "user_id": "XXXXXXXXX"
-        }
-    ],
-    "enterprise_id": "XXXXXXXXX",
-    "event": {
-        "blocks": [
-            {
-                "block_id": "xXxx",
-                "elements": [
-                    {
-                        "elements": [
-                            {
-                                "text": "Test message here.",
-                                "type": "text"
-                            }
-                        ],
-                        "type": "rich_text_section"
-                    }
-                ],
-                "type": "rich_text"
-            }
-        ],
-        "channel": "XXXXXXXXXXX",
-        "channel_type": "group",
-        "client_msg_id": "9173c749-d7b3-4330-9576-590740901793",
-        "event_ts": "1645903860.916719",
-        "team": "XXXXXXXXX",
-        "text": "test",
-        "ts": "1645903860.916719",
-        "type": "message",
-        "user": "XXXXXXXXX"
-    },
-    "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMk43NkZaM1EiLCJhaWQiOiJBMDJVOUc4NUI2WiIsImNpZCI6IkMwMzUxR0o2MlEwIn0",
-    "event_id": "Ev0356A5S917",
-    "event_time": 1645903860,
-    "is_ext_shared_channel": false,
-    "team_id": "XXXXXXXXX",
-    "token": "oooooooooooooooooo",
-    "type": "event_callback"
-}
+## Architecture & Project Structure
+```text
+.
+├── bin/
+│   └── devil-bot-rust-cdk.ts      # CDK application entrypoint (prod & dev stages)
+├── lib/
+│   └── devil-bot-rust-cdk-stack.ts # Lambda, API Gateway, DynamoDB, LogGroup stack
+├── test/
+│   └── devil-bot-rust-cdk.test.ts  # Jest infrastructure tests (CDK assertions)
+├── resources/
+│   ├── Cargo.toml                  # Rust crate manifest
+│   └── src/
+│       ├── lib.rs                  # Lambda HTTP handler & Slack event router
+│       ├── main.rs                 # Lambda bootstrap binary entrypoint
+│       ├── aws/                    # DynamoDB client & operations
+│       ├── commands/               # Bot commands (ping, buns, onboard_user, introduction_reply)
+│       ├── event_handlers/         # Slack Events API handlers (message, reaction_added, team_join)
+│       └── slack/                  # Slack Web API wrappers via slack-morphism
+├── build-function.sh               # Cross-compiles the musl Lambda binary & builds CDK
+└── clean.sh                        # Cleans Cargo, npm, and CDK build artifacts
 ```
 
-### Example Challenge Body JSON
-* https://api.slack.com/events/url_verification
-```javascript
-{
+## Prerequisites
+- **Rust** (stable toolchain): https://rustup.rs/
+- **Node.js v20+** (LTS recommended): https://nodejs.org/en/download/
+- **AWS CLI v2**: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
+- **AWS CDK v2 CLI**: `npm install -g aws-cdk` (or run via `npx cdk`)
+
+## Getting Started with Git
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/ASU-CodeDevils/devilbot.git
+   cd devilbot
+   ```
+2. Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) before opening a pull request.
+
+## Setting Up Your AWS Account
+1. Create a personal AWS account: https://aws.amazon.com
+2. Open the **IAM** console (search for "IAM" in the AWS console search bar).
+3. Select **Users** under **Access Management** and click **Create user**.
+4. Choose a username such as `devil-bot-test-user-<your_asu_alias>` (for example, `devil-bot-test-user-jtmichel`).
+5. Under permissions, select **Attach policies directly** and attach **AdministratorAccess** (or a narrower custom policy scoped to CloudFormation, Lambda, API Gateway, DynamoDB, IAM, S3, and CloudWatch Logs).
+6. After creating the user, open **Security credentials** -> **Create access key** -> **Command Line Interface (CLI)**.
+7. Copy your **Access key ID** and **Secret access key** temporarily for `aws configure`, then discard any local plaintext copy.
+
+## Connecting Your AWS Account Locally
+1. Run `aws configure` in your terminal:
+   - **AWS Access Key ID**: your Access key ID
+   - **AWS Secret Access Key**: your Secret access key
+   - **Default region name**: `us-east-1`
+   - **Default output format**: leave blank (press Enter)
+
+## Building and Deploying
+
+### First-Time Setup (macOS, Linux x86_64/aarch64, Windows WSL 2)
+> On Windows, install Ubuntu via [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install) and run all steps inside WSL.
+
+1. Ensure Rust, Node.js v20+, AWS CLI, and AWS CDK are installed and configured.
+2. Make the build script executable and build the Rust Lambda binary + CDK app:
+   ```bash
+   chmod +x build-function.sh
+   ./build-function.sh
+   ```
+3. Bootstrap CDK in your AWS account (one-time per account/region):
+   ```bash
+   npx cdk bootstrap
+   ```
+4. Deploy the development stack:
+   ```bash
+   npx cdk deploy DevilBotRustCdkStackDev
+   ```
+
+### Subsequent Deploys
+```bash
+./build-function.sh
+npx cdk diff DevilBotRustCdkStackDev
+npx cdk deploy DevilBotRustCdkStackDev
+```
+
+We define two CDK stacks so development and production can coexist cleanly:
+- `DevilBotRustCdkStackDev` — sets `IS_DEVELOPMENT=true` (restricts responses to `#devil-bot-test` and skips workspace-wide onboarding DMs).
+- `DevilBotRustCdkStack` — sets `IS_DEVELOPMENT=false` (production stage).
+
+> Make sure your Slack app tokens and Request URL match the stack/stage you are deploying.
+
+## Environment Variables
+Configured on the Lambda function in [`lib/devil-bot-rust-cdk-stack.ts`](./lib/devil-bot-rust-cdk-stack.ts):
+
+| Variable | Description |
+| --- | --- |
+| `RUST_BACKTRACE` | Enables Rust stack traces in CloudWatch logs (`1`). |
+| `SLACK_API_BOT_TOKEN` | Slack Bot User OAuth Token (`xoxb-...`). Pass at deploy time via shell env var; never commit secrets! |
+| `SLACK_API_USER_TOKEN` | Slack User OAuth Token (`xoxp-...`) used for personal onboarding DMs. Never commit secrets! |
+| `BUNS_TABLE_NAME` | Automatically injected name of the DynamoDB `buns-table`. |
+| `IS_DEVELOPMENT` | `'true'` for dev stacks (limits bot activity to `TEST_CHANNEL_ID`); `'false'` for production. |
+| `TEST_CHANNEL_ID` | Slack channel ID for safe development testing (`C0351GJ62Q0` / `#devil-bot-test`). |
+| `INTROS_CHANNEL_ID` | Slack channel ID for `#intros` (`CMGU8033K`). |
+
+## Testing Against a Personal Slack Bot
+1. After deploying with `npx cdk deploy DevilBotRustCdkStackDev`, copy the API Gateway **Invoke URL** from the CDK deploy output (or from **API Gateway** -> **RustSlackEndpoint** -> **Stages** -> **prod** in `us-east-1`).
+2. Share the Invoke URL with a CodeDevils officer to configure your personal Slack test app, or configure your own Slack workspace app.
+3. Export your tokens in your shell before deploying (do **not** hardcode tokens into git-tracked files):
+   ```bash
+   export SLACK_API_BOT_TOKEN="xoxb-..."
+   export SLACK_API_USER_TOKEN="xoxp-..."
+   npx cdk deploy DevilBotRustCdkStackDev
+   ```
+   > **Warning:** Never commit Slack tokens to Git. Slack automatically revokes exposed tokens and uninstalls the app.
+4. While developing, limit testing to `#devil-bot-test` (`C0351GJ62Q0`).
+
+## Useful Commands
+
+### Rust
+- `cargo check --all-targets --manifest-path resources/Cargo.toml` — type-check the Rust code
+- `cargo test --manifest-path resources/Cargo.toml` — run Rust unit tests
+- `cargo fmt --all --check --manifest-path resources/Cargo.toml` — check Rust formatting
+- `cargo clippy --all-targets --all-features --manifest-path resources/Cargo.toml -- -D warnings` — run Clippy lints
+- `rustup update` — update your Rust toolchain
+
+### TypeScript / CDK
+- `npm run build` — compile TypeScript to JavaScript
+- `npm run watch` — watch for TypeScript changes and compile
+- `npm test` — run Jest CDK infrastructure tests
+- `npm run prettier` / `npm run prettier:check` — format or check TypeScript formatting
+- `npx cdk synth` — emit the synthesized CloudFormation template
+- `npx cdk diff <StackName>` — compare deployed stack with local changes
+- `npx cdk deploy DevilBotRustCdkStackDev` — deploy the dev stack
+- `npx cdk deploy DevilBotRustCdkStack` — deploy the prod stack
+
+## Testing with HTTP POST Requests
+You can invoke your API Gateway endpoint directly using `curl` (or an API client like Postman/Insomnia) and inspect CloudWatch Logs without spamming Slack channels.
+
+### Example `curl` Request (URL Verification Challenge)
+```bash
+curl -X POST "<YOUR_API_GATEWAY_INVOKE_URL>" \
+  -H "Content-Type: application/json" \
+  -d '{
     "token": "Jhj5dZrVaK7ZwHHjRyZWjbDl",
     "challenge": "3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P",
     "type": "url_verification"
+  }'
+```
+Expected response: `{"challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P"}`
+
+### Example Message Event Payload JSON
+```json
+{
+  "api_app_id": "XXXXXXXXXXX",
+  "authorizations": [
+    {
+      "enterprise_id": "XXXXXXXXX",
+      "is_bot": false,
+      "is_enterprise_install": false,
+      "team_id": "XXXXXXXXX",
+      "user_id": "XXXXXXXXX"
+    }
+  ],
+  "enterprise_id": "XXXXXXXXX",
+  "event": {
+    "channel": "C0351GJ62Q0",
+    "channel_type": "group",
+    "client_msg_id": "9173c749-d7b3-4330-9576-590740901793",
+    "event_ts": "1645903860.916719",
+    "team": "XXXXXXXXX",
+    "text": "ping",
+    "ts": "1645903860.916719",
+    "type": "message",
+    "user": "UXXXXXXXX"
+  },
+  "event_id": "Ev0356A5S917",
+  "event_time": 1645903860,
+  "is_ext_shared_channel": false,
+  "team_id": "XXXXXXXXX",
+  "token": "oooooooooooooooooo",
+  "type": "event_callback"
 }
 ```
 
-### How to Enable API Throttling
-1. Sign in to AWS
-2. In the search bar, search for API Gateway
-3. Click on RustSlackEndpoint
-4. In the left menu, click on Usage Plans
-5. In the Usage Plans menu, create a new usage plan
+## How to Enable API Throttling
+1. Sign in to the AWS Console and open **API Gateway**.
+2. Select **RustSlackEndpoint**.
+3. Open **Usage Plans** in the left navigation bar and create a new usage plan.
+4. Recommended quota: cap requests at 900,000/month to stay comfortably within the AWS Free Tier.
 
-This is pretty customizable. Recommended to cap your requests per month at 900,000
-
-### Slack Morphism
-* [Link to Slack-Morphism Documentation](https://slack-rust.abdolence.dev/)
+## References
+- [Slack-Morphism Documentation](https://slack-rust.abdolence.dev/)
+- [Slack Events API](https://api.slack.com/apis/connections/events-api)
+- [Slack URL Verification Challenge](https://api.slack.com/events/url_verification)
+- [AWS CDK v2 Developer Guide](https://docs.aws.amazon.com/cdk/v2/guide/home.html)
 

@@ -1,13 +1,19 @@
 #!/usr/bin/env node
 import 'source-map-support/register'
-import * as cdk from '@aws-cdk/core'
-import { DevilBotRustCdkStack } from '../lib/devil-bot-rust-cdk-stack';
+import * as cdk from 'aws-cdk-lib'
+import { DevilBotRustCdkStack } from '../lib/devil-bot-rust-cdk-stack'
 
-const app = new cdk.App();
+const app = new cdk.App()
+const region = app.node.tryGetContext('region') || 'us-east-1'
+
+// Production stage
 new DevilBotRustCdkStack(app, 'DevilBotRustCdkStack', {
-    env: { region: app.node.tryGetContext('region') || 'us-east-1' },
-});
-// Dev stage
+  env: { region },
+  isDevelopment: false,
+})
+
+// Development stage
 new DevilBotRustCdkStack(app, 'DevilBotRustCdkStackDev', {
-    env: { region: app.node.tryGetContext('region') || 'us-east-1' },
-});
+  env: { region },
+  isDevelopment: true,
+})

@@ -1,6 +1,5 @@
-#!/bin/sh
+#!/usr/bin/env bash
+set -euo pipefail
 
-rm -rf .cargo/config
-rm -rf resources/.cargo/config
-rm -rf node_modules
+rm -rf .cargo resources/.cargo node_modules cdk.out
 (cd resources && cargo clean)

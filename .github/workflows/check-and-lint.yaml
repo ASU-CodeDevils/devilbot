@@ -1,3 +1,8 @@
+name: Check and Lint
+
+permissions:
+  contents: read
+
 on:
   pull_request:
     branches:
@@ -6,52 +11,35 @@ on:
     branches:
       - main
 
-name: Check and Lint
-
 jobs:
-  check:
-    name: Check
+  rust-check-and-lint:
+    name: Rust Check, Format & Clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - uses: actions-rs/cargo@v1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
         with:
-          command: check
-          args: --manifest-path resources/Cargo.toml
+          workspaces: resources
+      - name: Cargo Check
+        run: cargo check --all-targets --manifest-path resources/Cargo.toml
+      - name: Cargo Format Check
+        run: cargo fmt --all --check --manifest-path resources/Cargo.toml
+      - name: Cargo Clippy
+        run: cargo clippy --all-targets --all-features --manifest-path resources/Cargo.toml -- -D warnings
 
-  fmt:
-    name: Rustfmt
+  cdk-build-and-test:
+    name: CDK TypeScript Build, Format & Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
-      - run: rustup component add rustfmt
-      - uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all --check --manifest-path resources/Cargo.toml
-
-  clippy:
-    name: Clippy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          components: clippy
-          override: true
-      - uses: actions-rs/clippy-check@v1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          args: --all-features --manifest-path resources/Cargo.toml
-          name: Clippy Output
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run prettier:check
+      - run: npm run build
+      - run: npm test

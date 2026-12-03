@@ -62,6 +62,7 @@ export class DevilBotRustCdkStack extends Stack {
         IS_DEVELOPMENT: String(isDevelopment),
         TEST_CHANNEL_ID: 'C0351GJ62Q0',
         INTROS_CHANNEL_ID: 'CMGU8033K',
+        DEVILBOT_DEV_CHANNEL_ID: process.env.DEVILBOT_DEV_CHANNEL_ID ?? '',
       },
     })
 

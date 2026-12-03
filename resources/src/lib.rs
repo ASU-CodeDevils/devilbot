@@ -87,6 +87,12 @@ pub async fn intercept_command(body: &Value) {
     match event_type {
         "team_join" => event_handlers::team_join_event_handler::handle_team_join_event(body).await,
         "message" => event_handlers::message_event_handler::handle_message_event(body).await,
+        "member_joined_channel" => {
+            event_handlers::member_joined_channel_event_handler::handle_member_joined_channel_event(
+                body,
+            )
+            .await
+        }
         "reaction_added" => {
             event_handlers::reaction_added_event_handler::handle_reaction_added_event(body).await
         }

@@ -55,6 +55,7 @@ describe('DevilBotRustCdkStack', () => {
           IS_DEVELOPMENT: 'true',
           TEST_CHANNEL_ID: 'C0351GJ62Q0',
           INTROS_CHANNEL_ID: 'CMGU8033K',
+          DEVILBOT_DEV_CHANNEL_ID: Match.anyValue(),
         }),
       },
       Handler: 'bootstrap',

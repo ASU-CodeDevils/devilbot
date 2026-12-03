@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 
 pub mod aws;
 pub mod commands;
+pub mod discord;
 pub mod event_handlers;
+pub mod messaging;
 pub mod services;
 pub mod slack;
 
@@ -18,10 +20,12 @@ pub type BotError = Box<dyn std::error::Error + Send + Sync>;
 /// Main AWS Lambda HTTP handler backing the API Gateway endpoint.
 ///
 /// Handles:
+/// - Discord Interactions HTTP requests (`X-Signature-Ed25519` + `X-Signature-Timestamp`),
+///   verifying Ed25519 signatures and dispatching via the platform-agnostic messaging layer.
 /// - Slack retry headers (`X-Slack-Retry-Num`) by returning `200 OK` immediately
 ///   to avoid duplicate event processing during cold starts.
 /// - Slack `url_verification` challenges by echoing the `challenge` value.
-/// - Slack Events API callbacks (`team_join`, `message`, `reaction_added`).
+/// - Slack Events API callbacks (`team_join`, `message`, `member_joined_channel`, `reaction_added`).
 pub async fn handler(request: Request) -> Result<Response<Body>, Error> {
     let config = BotConfig::from_env();
     handler_with(request, &config, &LiveSlackApi, &LiveDynamoStore).await
@@ -34,6 +38,16 @@ pub async fn handler_with(
     slack: &dyn SlackApi,
     dynamo: &dyn DynamoStore,
 ) -> Result<Response<Body>, Error> {
+    if discord::interactions::is_discord_request(&request) {
+        let Some(public_key) = config.discord_public_key.as_deref() else {
+            log::error!("Discord request received but public key missing");
+            return json_response(
+                StatusCode::UNAUTHORIZED,
+                json!({ "error": "Discord public key not configured" }),
+            );
+        };
+        return handle_discord_request(request, public_key);
+    }
     if is_slack_retry(&request) {
         log::info!("Ignoring Slack retry request");
         return ok_json(json!({ "ok": true }));
@@ -63,6 +77,47 @@ pub async fn handler_with(
     intercept_command_with(&payload, config, slack, dynamo).await;
 
     ok_json(json!({ "ok": true }))
+}
+
+/// Verifies and handles a Discord Interactions HTTP request using `public_key_hex`.
+pub fn handle_discord_request(
+    request: Request,
+    public_key_hex: &str,
+) -> Result<Response<Body>, Error> {
+    let Some((sig, ts)) = discord::interactions::extract_signature_headers(&request) else {
+        return json_response(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": "Missing Discord signature headers" }),
+        );
+    };
+    let sig = sig.to_string();
+    let ts = ts.to_string();
+
+    let (_parts, body) = request.into_parts();
+    let raw_bytes = body.as_ref();
+
+    if let Err(err) = discord::interactions::verify_signature(public_key_hex, &ts, raw_bytes, &sig)
+    {
+        log::warn!("Rejected Discord request with invalid signature: {}", err);
+        return json_response(
+            StatusCode::UNAUTHORIZED,
+            json!({ "error": "Invalid request signature" }),
+        );
+    }
+
+    let interaction: discord::interactions::DiscordInteraction =
+        match serde_json::from_slice(raw_bytes) {
+            Ok(parsed) => parsed,
+            Err(err) => {
+                log::warn!("Failed to parse Discord interaction JSON: {}", err);
+                return json_response(
+                    StatusCode::BAD_REQUEST,
+                    json!({ "error": "Invalid Discord interaction payload" }),
+                );
+            }
+        };
+
+    ok_json(discord::interactions::handle_interaction(&interaction))
 }
 
 /// Returns `true` if Slack sent an `X-Slack-Retry-Num` header indicating a retry.
@@ -381,5 +436,83 @@ mod tests {
                 .unwrap();
             assert_eq!(resp.status(), StatusCode::OK);
         }
+    }
+
+    #[tokio::test]
+    async fn handle_discord_request_verifies_ed25519_and_responds_to_ping_and_commands() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let pub_hex = hex::encode(signing_key.verifying_key().to_bytes());
+        let ts = "1700000123";
+
+        let sign_raw = |body: Vec<u8>| {
+            let mut msg = Vec::new();
+            msg.extend_from_slice(ts.as_bytes());
+            msg.extend_from_slice(&body);
+            let sig_hex = hex::encode(signing_key.sign(&msg).to_bytes());
+            let mut req = Request::new(Body::from(body));
+            req.headers_mut()
+                .insert("x-signature-ed25519", sig_hex.parse().unwrap());
+            req.headers_mut()
+                .insert("x-signature-timestamp", ts.parse().unwrap());
+            req
+        };
+
+        let sign_request = |payload: Value| sign_raw(serde_json::to_vec(&payload).unwrap());
+
+        // 1. Discord PING via handler_with when public key is configured -> PONG (type: 1)
+        let slack = MockSlackApi::default();
+        let dynamo = MockDynamoStore::default();
+        let mut cfg = prod_config();
+        let missing_key_resp =
+            handler_with(sign_request(json!({ "type": 1 })), &cfg, &slack, &dynamo)
+                .await
+                .unwrap();
+        assert_eq!(missing_key_resp.status(), StatusCode::UNAUTHORIZED);
+
+        cfg.discord_public_key = Some(pub_hex.clone());
+        let ping_resp = handler_with(sign_request(json!({ "type": 1 })), &cfg, &slack, &dynamo)
+            .await
+            .unwrap();
+        assert_eq!(ping_resp.status(), StatusCode::OK);
+        let ping_json: Value = serde_json::from_slice(ping_resp.body().as_ref()).unwrap();
+        assert_eq!(ping_json, json!({ "type": 1 }));
+
+        // 2. Discord /ping command -> pong
+        let cmd_resp = handle_discord_request(
+            sign_request(json!({
+                "type": 2,
+                "id": "i1",
+                "channel_id": "c1",
+                "data": { "name": "ping" }
+            })),
+            &pub_hex,
+        )
+        .unwrap();
+        assert_eq!(cmd_resp.status(), StatusCode::OK);
+        let cmd_json: Value = serde_json::from_slice(cmd_resp.body().as_ref()).unwrap();
+        assert_eq!(cmd_json["data"]["content"], "pong");
+
+        // 3. Valid signature with malformed JSON -> 400 Bad Request
+        let bad_json_resp =
+            handle_discord_request(sign_raw(b"not-json".to_vec()), &pub_hex).unwrap();
+        assert_eq!(bad_json_resp.status(), StatusCode::BAD_REQUEST);
+
+        // 4. Missing signature headers -> 401 Unauthorized
+        let missing_headers_resp =
+            handle_discord_request(Request::new(Body::from(r#"{"type":1}"#)), &pub_hex).unwrap();
+        assert_eq!(missing_headers_resp.status(), StatusCode::UNAUTHORIZED);
+
+        // 5. Invalid signature -> 401 Unauthorized
+        let mut bad_req = Request::new(Body::from(r#"{"type":1}"#));
+        bad_req
+            .headers_mut()
+            .insert("x-signature-ed25519", ("00".repeat(64)).parse().unwrap());
+        bad_req
+            .headers_mut()
+            .insert("x-signature-timestamp", ts.parse().unwrap());
+        let bad_resp = handle_discord_request(bad_req, &pub_hex).unwrap();
+        assert_eq!(bad_resp.status(), StatusCode::UNAUTHORIZED);
     }
 }

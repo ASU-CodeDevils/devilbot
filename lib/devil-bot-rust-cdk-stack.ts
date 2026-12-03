@@ -58,6 +58,8 @@ export class DevilBotRustCdkStack extends Stack {
         RUST_BACKTRACE: '1',
         SLACK_API_BOT_TOKEN: process.env.SLACK_API_BOT_TOKEN ?? '',
         SLACK_API_USER_TOKEN: process.env.SLACK_API_USER_TOKEN ?? '',
+        DISCORD_BOT_TOKEN: process.env.DISCORD_BOT_TOKEN ?? '',
+        DISCORD_PUBLIC_KEY: process.env.DISCORD_PUBLIC_KEY ?? '',
         BUNS_TABLE_NAME: this.bunsTable.tableName,
         IS_DEVELOPMENT: String(isDevelopment),
         TEST_CHANNEL_ID: 'C0351GJ62Q0',

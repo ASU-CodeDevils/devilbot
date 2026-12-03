@@ -52,6 +52,8 @@ describe('DevilBotRustCdkStack', () => {
       Environment: {
         Variables: Match.objectLike({
           RUST_BACKTRACE: '1',
+          DISCORD_BOT_TOKEN: Match.anyValue(),
+          DISCORD_PUBLIC_KEY: Match.anyValue(),
           IS_DEVELOPMENT: 'true',
           TEST_CHANNEL_ID: 'C0351GJ62Q0',
           INTROS_CHANNEL_ID: 'CMGU8033K',

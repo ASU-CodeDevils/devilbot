@@ -28,7 +28,7 @@ use crate::slack::slash_commands::{
 ///   verifying Ed25519 signatures and dispatching via the platform-agnostic messaging layer.
 /// - Slack retry headers (`X-Slack-Retry-Num`) by returning `200 OK` immediately
 ///   to avoid duplicate event processing during cold starts.
-/// - Slack Slash Commands (`application/x-www-form-urlencoded`, e.g. `/buns`).
+/// - Slack Slash Commands (`application/x-www-form-urlencoded`: `/buns`, `/bounty`, `/help`).
 /// - Slack `url_verification` challenges by echoing the `challenge` value.
 /// - Slack Events API callbacks (`team_join`, `message`, `member_joined_channel`, `reaction_added`).
 pub async fn handler(request: Request) -> Result<Response<Body>, Error> {

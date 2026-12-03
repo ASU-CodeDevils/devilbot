@@ -66,4 +66,7 @@ jobs:
         env:
           SLACK_API_BOT_TOKEN: ${{ secrets.SLACK_API_BOT_TOKEN }}
           SLACK_API_USER_TOKEN: ${{ secrets.SLACK_API_USER_TOKEN }}
+          DEVILBOT_DEV_CHANNEL_ID: ${{ vars.DEVILBOT_DEV_CHANNEL_ID }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_PUBLIC_KEY: ${{ vars.DISCORD_PUBLIC_KEY }}
         run: npx cdk deploy DevilBotRustCdkStack --require-approval never

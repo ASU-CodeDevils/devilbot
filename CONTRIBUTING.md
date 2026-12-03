@@ -58,7 +58,7 @@ Nicely done!
 
 ## Quality of Code
 Every pull request is automatically checked by GitHub Actions workflows:
-- **Rust**: `cargo check`, `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test` with coverage reporting (see [issue #18](https://github.com/ASU-CodeDevils/devilbot/issues/18)).
+- **Rust**: `cargo check`, `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo llvm-cov` unit tests enforcing at least 80% line coverage (plus Codecov patch coverage checks via [`codecov.yml`](./codecov.yml)).
 - **TypeScript / CDK**: `npm run prettier:check`, `npm run build`, and `npm test`.
 
 ---

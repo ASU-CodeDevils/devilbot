@@ -21,28 +21,39 @@
 13. [References](#references)
 
 ## Overview
-- A serverless Rust bot built for ASU CodeDevils.
-- All cloud infrastructure is defined as code using **AWS CDK v2** (TypeScript).
-- **AWS API Gateway** exposes a static HTTPS endpoint backed by a custom-runtime (`provided.al2023`) **AWS Lambda** function written in Rust and backed by **Amazon DynamoDB**.
+- A serverless Rust bot built for ASU CodeDevils' Slack and Discord communities.
+- All cloud infrastructure is defined as code using **AWS CDK v2** (TypeScript), with an OIDC-backed GitHub Actions CD pipeline.
+- **AWS API Gateway** exposes a static HTTPS endpoint backed by a custom-runtime (`provided.al2023`) **AWS Lambda** function written in Rust and backed by **Amazon DynamoDB** (`buns-table` and `bounty-table`).
 
 ## Architecture & Project Structure
 ```text
 .
 ├── bin/
-│   └── devil-bot-rust-cdk.ts      # CDK application entrypoint (prod & dev stages)
+│   ├── devil-bot-rust-cdk.ts       # CDK app entrypoint (prod & dev stages)
+│   └── devil-bot-pipeline.ts       # OIDC deploy role & cdk-pipelines-github entrypoint
 ├── lib/
-│   └── devil-bot-rust-cdk-stack.ts # Lambda, API Gateway, DynamoDB, LogGroup stack
+│   ├── devil-bot-rust-cdk-stack.ts # Lambda, API Gateway, DynamoDB tables, LogGroup stack
+│   └── devil-bot-pipeline.ts       # GitHub OIDC role, prod-deploy guardrail & CD pipeline
 ├── test/
-│   └── devil-bot-rust-cdk.test.ts  # Jest infrastructure tests (CDK assertions)
+│   ├── devil-bot-rust-cdk.test.ts  # Jest CDK stack assertions
+│   └── devil-bot-pipeline.test.ts  # Jest CD pipeline & IAM guardrail assertions
+├── docs/
+│   ├── deployment-pipeline.md      # Continuous deployment & AWS OIDC setup guide
+│   ├── slack-permissions.md        # Slack OAuth scopes & feature permissions matrix
+│   └── slack-permissions.csv       # Spreadsheet-importable permissions matrix
 ├── resources/
 │   ├── Cargo.toml                  # Rust crate manifest
 │   └── src/
-│       ├── lib.rs                  # Lambda HTTP handler & Slack event router
+│       ├── lib.rs                  # Lambda HTTP handler (Slack Events, Slash Commands, Discord)
 │       ├── main.rs                 # Lambda bootstrap binary entrypoint
-│       ├── aws/                    # DynamoDB client & operations
-│       ├── commands/               # Bot commands (ping, buns, onboard_user, introduction_reply)
-│       ├── event_handlers/         # Slack Events API handlers (message, reaction_added, team_join)
-│       └── slack/                  # Slack Web API wrappers via slack-morphism
+│       ├── messaging.rs            # Platform-agnostic messaging layer (Slack & Discord)
+│       ├── services.rs             # Injectable BotConfig, SlackApi & DynamoStore traits + mocks
+│       ├── aws/                    # DynamoDB client, atomic updates & leaderboard scans
+│       ├── commands/               # Commands (ping, buns, bounty, help, onboard_user, devilbot_dev_welcome, introduction_reply)
+│       ├── discord/                # Discord Interactions Ed25519 verification & REST API v10 client
+│       ├── event_handlers/         # Slack Events API handlers (message, member_joined_channel, reaction_added, team_join)
+│       └── slack/                  # Slack Web API wrappers (chat, client, conversations, reactions, slash_commands, users)
+├── codecov.yml                     # Codecov patch & project coverage gates
 ├── build-function.sh               # Cross-compiles the musl Lambda binary & builds CDK
 └── clean.sh                        # Cleans Cargo, npm, and CDK build artifacts
 ```

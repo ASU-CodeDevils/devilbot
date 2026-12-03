@@ -121,6 +121,7 @@ Configured on the Lambda function in [`lib/devil-bot-rust-cdk-stack.ts`](./lib/d
 | `DISCORD_BOT_TOKEN` | Discord Bot Token used for outbound Discord REST API v10 requests. Never commit secrets! |
 | `DISCORD_PUBLIC_KEY` | Hex-encoded Ed25519 public key from the Discord Developer Portal used to verify Interaction signatures. |
 | `BUNS_TABLE_NAME` | Automatically injected name of the DynamoDB `buns-table`. |
+| `BOUNTY_TABLE_NAME` | Automatically injected name of the DynamoDB `bounty-table` backing `/bounty` (`user_id` string PK, `points` number attribute). |
 | `IS_DEVELOPMENT` | `'true'` for dev stacks (limits bot activity to `TEST_CHANNEL_ID`); `'false'` for production. |
 | `TEST_CHANNEL_ID` | Slack channel ID for safe development testing (`C0351GJ62Q0` / `#devil-bot-test`). |
 | `INTROS_CHANNEL_ID` | Slack channel ID for `#intros` (`CMGU8033K`). |
